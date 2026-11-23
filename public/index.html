@@ -186,6 +186,9 @@ async function boot() {
   if (st.loginNeeded && !st.station) return viewLogin();
   S.profile = st.defaultProfile;
   await loadOpen();
+  // Directe link, bijvoorbeeld vanaf een knop in Exact: /?levering=137654
+  const direct = new URLSearchParams(location.search).get('levering');
+  if (direct) { history.replaceState(null, '', location.pathname); return find(direct); }
   viewMain();
 }
 

@@ -64,6 +64,10 @@ Start Chrome op het pakstation met `--kiosk-printing`. De pakbon gaat dan zonder
 - **Afhalen**: er wordt niets geboekt. De terminal zet `AFGEHAALD` in het trackingveld, zodat de levering uit de open lijst verdwijnt, en print de pakbon.
 - **Referentie bij nShift**: `GL` + levernummer. Bij een nieuwe poging na een fout komt er `-2`, `-3` achter, omdat nShift elke referentie maar één keer accepteert.
 
+## Directe link vanuit Exact
+
+`/?levering=137654` opent de terminal direct op die levering. Een verkoopordernummer werkt ook. Hiermee kan een Flex-knop in Exact Online (bijvoorbeeld op de goederenlevering, pagina `SlsShipmentEntry.aspx`) de terminal openen op het juiste record.
+
 ## Als er iets misgaat
 
 - **nShift weigert de boeking**: er wordt niets geprint en niets naar Exact geschreven. Het scherm toont de melding en laat het adres corrigeren. De correctie geldt alleen voor die zending.

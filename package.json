@@ -1,0 +1,23 @@
+{
+  "name": "kisch-verzendterminal",
+  "version": "0.1.0",
+  "description": "Verzendterminal voor het pakstation: Exact Online + nShift Transsmart",
+  "main": "server.js",
+  "directories": {
+    "lib": "lib"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "demo": "MOCK=1 node server.js",
+    "test:nshift": "node scripts/test-nshift.js",
+    "test": "node scripts/selftest.js"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "express": "^4.22.3"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  }
+}

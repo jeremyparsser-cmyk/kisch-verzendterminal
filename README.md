@@ -1,0 +1,95 @@
+# Kisch Verzendterminal
+
+Scherm voor het pakstation. Je scant een levering, vult colli en gewicht in en drukt op **Boek & print**. De terminal:
+
+1. haalt de goederenlevering op uit Exact Online;
+2. boekt de zending bij nShift Transsmart (PostNL of Parts Express);
+3. stuurt het label via SmartPrint naar de labelprinter van dat pakstation;
+4. schrijft het trackingnummer terug naar de levering in Exact;
+5. print de pakbon.
+
+Exact blijft de bron: de terminal bewaart zelf alleen een verzendlog en de Exact-tokens.
+
+## Direct proberen (testmodus)
+
+```
+npm install
+npm run demo
+```
+
+Open http://localhost:3000. Er staan vier voorbeeldleveringen klaar (90001 t/m 90004). Levering 90004 heeft een foute postcode en laat het foutscherm zien. In testmodus gaat er niets naar Exact of nShift.
+
+## Stand van zaken
+
+| Onderdeel | Status |
+|---|---|
+| Scherm, colli, gewicht, foutafhandeling, log | Werkt, getest in testmodus |
+| Pakbon (A4) | Werkt, opmaak is een eerste versie |
+| nShift: inloggen, boeken, printen | Gebouwd volgens de documentatie, **nog niet tegen de echte API gedraaid** |
+| Exact: leveringen lezen, tracking terugschrijven | Gebouwd volgens de REST-referentie, **nog niet tegen de echte administratie gedraaid** |
+
+Draai daarom eerst `npm run test:nshift` (zie hieronder) en test Exact in de demo-administratie.
+
+## In gebruik nemen
+
+### 1. Instellingen
+Kopieer `.env.example` naar `.env` en vul in. Zet `MOCK=0` zodra de koppelingen ingevuld zijn.
+
+- **Pakstations**: per station een naam, een aanmeldcode en het nShift-account van dat station. De labelprinter hangt in MyTranssmart aan dat account (My Printers), dus de terminal hoeft geen printer te kiezen.
+- **Afzender**: straat, huisnummer en postcode. Zonder huisnummer en postcode boekt de terminal niet.
+- **Vervoerders**: staan in `lib/config.js` onder `profiles`. De codes zijn gelijk aan de boekingsprofielen in MyTranssmart (PNA0, PNA1, PNA2, PEX0).
+
+### 2. nShift testen, los van de rest
+```
+NSHIFT_USER_1=... NSHIFT_PASS_1=... SENDER_HOUSENO=... SENDER_ZIP=... npm run test:nshift -- PNA0
+```
+Het script boekt één testzending in de acceptatieomgeving naar het eigen adres en toont het volledige antwoord. Staat er bij "Gevonden trackingnummers" niets, stuur dan het antwoord door: de veldnamen in `lib/nshift.js` (`pickAll`) moeten dan worden aangepast.
+
+Het script weigert te draaien tegen productie.
+
+### 3. Exact koppelen
+1. Registreer in Exact een app (Import/Export → App-registraties) met redirect-URI `https://JOUW-DOMEIN/exact/callback`.
+2. Vul `EXACT_CLIENT_ID`, `EXACT_CLIENT_SECRET`, `EXACT_REDIRECT_URI` en `EXACT_DIVISION` in.
+3. Open de terminal en klik op **Koppel Exact**. Log één keer in bij Exact.
+
+De tokens staan daarna in `data/exact-token.json`. Exact geeft bij elke verversing een nieuw token uit, dus **`DATA_DIR` moet op een schijf staan die een herstart overleeft** (op Railway: een volume).
+
+### 4. Pakbon zonder printvenster
+Start Chrome op het pakstation met `--kiosk-printing`. De pakbon gaat dan zonder dialoog naar de standaardprinter van die pc. Zonder die optie verschijnt het gewone printvenster.
+
+## Hoe de terminal kiest
+
+- **Welke leveringen staan open?** Goederenleveringen van de laatste `EXACT_OPEN_DAYS` dagen zonder trackingnummer.
+- **Welke vervoerder?** De huisregel staat in `lib/config.js` onder `carrierRule`: precies één doos gaat met PostNL (naar België met het België-profiel). Twee of meer colli, pallets en bundels van 2, 4 en 6 meter gaan met Parts Express. Het voorstel past zich aan zodra de inpakker colli of verpakking wijzigt. Een leveringswijze in Exact met dezelfde code als een profiel gaat voor, en de inpakker kan altijd zelf kiezen.
+- **Afhalen**: er wordt niets geboekt. De terminal zet `AFGEHAALD` in het trackingveld, zodat de levering uit de open lijst verdwijnt, en print de pakbon.
+- **Referentie bij nShift**: `GL` + levernummer. Bij een nieuwe poging na een fout komt er `-2`, `-3` achter, omdat nShift elke referentie maar één keer accepteert.
+
+## Als er iets misgaat
+
+- **nShift weigert de boeking**: er wordt niets geprint en niets naar Exact geschreven. Het scherm toont de melding en laat het adres corrigeren. De correctie geldt alleen voor die zending.
+- **Geboekt, maar Exact weigert het trackingnummer**: het scherm meldt dit met het nummer erbij. De zending is dan wel geboekt.
+- **Terminal of nShift ligt plat**: boek handmatig in MyTranssmart en vul het trackingnummer in bij de levering in Exact.
+
+Alles staat in `data/verzendlog.jsonl`, ook mislukte pogingen.
+
+## Nog niet gebouwd
+
+- Barcode op de pakbon en batchnummers in de regels.
+- Gewicht uitlezen van een weegschaal.
+- PostNL-opties avond, vóór 10:00 en vóór 12:00.
+- Adrescorrectie terugschrijven naar Exact.
+
+## Bestanden
+
+```
+server.js            routes en de boekstroom
+lib/config.js        instellingen, vervoerders, verpakkingen
+lib/nshift.js        nShift Transsmart APIv2
+lib/exact.js         Exact Online REST API
+lib/pakbon.js        pakbon als printbare pagina
+lib/address.js       straat en huisnummer splitsen
+lib/mock.js          voorbeeldleveringen voor testmodus
+public/index.html    het scherm
+scripts/test-nshift.js   losse test van de nShift-koppeling
+scripts/selftest.js      controle van de losse onderdelen (npm test)
+```

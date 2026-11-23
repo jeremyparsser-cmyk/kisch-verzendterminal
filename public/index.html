@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verzendterminal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F3F3EF; --card:#FFFFFF; --ink:#15171A; --muted:#5A5F66; --line:#D9DAD4; --soft:#ECECE7; --field:#FAFAF8;
+  --blue:#1D4ED8; --blue-soft:#EEF3FD; --green:#17663F; --green-soft:#E8F3EC; --red:#B42318; --red-soft:#FDF3F2;
+  --amber:#8A4B00; --amber-soft:#FFF4E5;
+  --sans:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif; --mono:'IBM Plex Mono',ui-monospace,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 var(--sans);min-height:100vh}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #7AA2F7;outline-offset:2px}
+.mono{font-family:var(--mono)}
+.muted{color:var(--muted)}
+[hidden]{display:none!important}
+
+header{background:var(--ink);color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px;padding:12px 24px}
+.brand{display:flex;align-items:center;gap:12px;flex:1 1 auto}
+.brand b{font-size:19px}
+.brand .station{font-size:14px;color:#C9CCD1;border-left:1px solid #3A3E44;padding-left:12px}
+.env{font:600 12px var(--mono);letter-spacing:.06em;padding:4px 8px;border-radius:6px;background:#3A3E44;color:#fff}
+.env.test{background:#FFD479;color:#3D2A00}
+.env.acceptatie{background:#FFD479;color:#3D2A00}
+.env.productie{background:#2E7D4F}
+.status{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;color:#E4E6E9;align-items:center}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#4ADE80;margin-right:8px}
+.dot.off{background:#F87171}
+.linkbtn{background:none;border:0;color:#C9CCD1;text-decoration:underline;padding:8px 0;min-height:44px}
+
+main{max-width:1360px;margin:0 auto;padding:24px;display:flex;flex-direction:column;gap:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px}
+.pad{padding:22px}
+.banner{border-radius:12px;padding:14px 18px;background:var(--amber-soft);color:#5C3300}
+.banner a{color:var(--amber);font-weight:600}
+
+.scan{border:2px solid var(--blue);border-radius:12px;background:#fff;padding:14px 18px;display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+.scan label{font-weight:600;font-size:15px}
+.scan input{flex:1 1 280px;min-width:0;height:52px;font:500 20px var(--mono);border:1px solid var(--line);border-radius:8px;padding:0 14px;background:var(--field)}
+.scan .hint{font-size:14px;color:var(--muted)}
+.msg{font-weight:600;color:var(--red)}
+
+.cols{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
+.left{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:20px}
+.right{flex:1 1 380px;min-width:0}
+.eyebrow{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+.big{font:600 30px var(--mono);margin-top:2px}
+.pill{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:8px 14px;font-weight:600;font-size:14px;background:var(--green-soft);color:var(--green)}
+.pill.warn{background:var(--amber-soft);color:var(--amber)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:18px}
+@media (max-width:560px){.two{grid-template-columns:minmax(0,1fr)}}
+.sub{font-size:13px;color:var(--muted);font-weight:600}
+.tablewrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px;min-width:520px}
+th{text-align:left;color:var(--muted);font-size:13px;font-weight:600;padding:10px 8px}
+td{padding:12px 8px;border-top:1px solid var(--soft)}
+th:first-child,td:first-child{padding-left:22px} th:last-child,td:last-child{padding-right:22px}
+.r{text-align:right}
+.ok{color:var(--green);font-weight:600}
+.short{color:var(--amber);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chip{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--field);font:500 14px var(--mono)}
+.chip:hover{border-color:var(--blue)}
+
+.right .card{display:flex;flex-direction:column;gap:22px}
+.h2{font-weight:700;font-size:18px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.seg button{min-height:56px;border-radius:10px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:15px}
+.seg button[aria-pressed="true"]{border:2px solid var(--blue);background:var(--blue-soft);color:var(--blue)}
+select,input.f{width:100%;height:48px;border:1px solid var(--line);border-radius:8px;padding:0 12px;background:var(--field);font-size:16px}
+.stepper{display:flex;align-items:center;gap:6px}
+.stepper button{width:44px;height:44px;border-radius:8px;border:1px solid var(--line);background:#fff;font-size:22px;line-height:1}
+.stepper output{min-width:44px;text-align:center;font:600 24px var(--mono)}
+.box{display:grid;grid-template-columns:64px minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:end;margin-top:10px}
+.box b{padding-bottom:12px}
+.box label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+.box input{font:600 16px var(--mono)}
+.box input.bad{border:2px solid var(--red);background:#fff}
+.sum{border-top:1px solid var(--soft);padding-top:16px;display:flex;flex-direction:column;gap:8px;font-size:14px}
+.sum div{display:flex;justify-content:space-between;gap:12px}
+.primary{min-height:68px;border-radius:12px;border:0;background:var(--blue);color:#fff;font-weight:700;font-size:19px;display:flex;align-items:center;justify-content:center;gap:12px;width:100%}
+.primary:disabled{background:#93A7DD;cursor:progress}
+.primary kbd{font:500 13px var(--mono);background:#3B66E0;border-radius:6px;padding:3px 8px}
+.secondary{min-height:68px;border-radius:12px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:16px;padding:0 18px}
+.row{display:flex;flex-wrap:wrap;gap:12px}
+.row > *{flex:1 1 180px}
+.row > .primary{flex:2 1 280px}
+
+.result{max-width:1040px;margin:0 auto;display:flex;flex-direction:column;gap:24px;width:100%}
+.hero{border-top:6px solid var(--green);padding:32px;display:flex;flex-wrap:wrap;gap:24px;align-items:center}
+.hero.err{border-top-color:var(--red);align-items:flex-start}
+.badge{width:72px;height:72px;border-radius:50%;background:var(--green-soft);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.hero.err .badge{background:var(--red-soft)}
+.hero h1{margin:0;font-size:28px}
+.steps > div{display:flex;align-items:center;gap:16px;padding:14px 24px;border-top:1px solid var(--soft)}
+.steps > div:first-child{border-top:0}
+.steps span.t{flex:1}
+.errbox{margin-top:16px;background:var(--red-soft);border-radius:8px;padding:14px 16px;color:#3D2320}
+.errbox b{color:#8F1D13;display:block}
+.grid3{display:grid;grid-template-columns:2fr 1fr 1fr 2fr;gap:12px}
+@media (max-width:720px){.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.grid3 label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted);font-weight:600}
+
+.login{max-width:420px;margin:8vh auto 0;display:flex;flex-direction:column;gap:16px}
+.login label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted);font-weight:600}
+.empty{color:var(--muted);padding:48px 22px;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg>
+    <b>Verzendterminal</b>
+    <span class="station" id="stationName"></span>
+    <span class="env" id="env"></span>
+  </div>
+  <div class="status">
+    <span id="exactDot"><span class="dot"></span>Exact</span>
+    <span>Vandaag verzonden: <b id="today">0</b></span>
+    <button class="linkbtn" id="logout" hidden>Afmelden</button>
+  </div>
+</header>
+
+<main id="app" aria-live="polite"></main>
+<iframe id="printframe" title="Pakbon" hidden></iframe>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const kg = (n) => n.toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' kg';
+const qty = (n) => Number(n).toLocaleString('nl-NL');
+const app = $('#app');
+
+let S = { state: null, delivery: null, profile: null, boxes: [], open: [], busy: false, lastScan: '', manual: false, exactProfile: null, reason: '' };
+
+// Huisregel voor de vervoerder. Eén doos: PostNL. Twee of meer colli, een pallet
+// of een bundel: Parts Express. Een leveringswijze uit Exact of een keuze van de
+// inpakker gaat voor.
+function applyRule() {
+  if (S.manual) return;
+  if (S.exactProfile) { S.profile = S.exactProfile; S.reason = 'leveringswijze in Exact'; return; }
+  const rule = S.state.carrierRule;
+  const kinds = S.boxes.map((b) => (S.state.packageTypes.find((t) => t.code === b.type) || {}).kind);
+  const special = kinds.find((k) => k && k !== 'doos');
+  if (S.boxes.length === 1 && !special) {
+    const country = ((S.delivery && S.delivery.receiver.country) || 'NL').toUpperCase();
+    S.profile = (rule.singleAbroad && rule.singleAbroad[country]) || rule.single;
+    S.reason = '1 pakket';
+  } else {
+    S.profile = rule.other;
+    S.reason = special ? (special === 'pallet' ? 'pallet' : 'bundel') : `${S.boxes.length} colli`;
+  }
+}
+
+async function api(path, body) {
+  const res = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || 'Er ging iets mis.'), { status: res.status, data });
+  return data;
+}
+
+const ICON = {
+  check: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>',
+  warn: '<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 7v6"/><path d="M12 17h.01"/><circle cx="12" cy="12" r="9.5"/></svg>',
+  print: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="1.5"/><path d="M7 14h10v7H7z"/></svg>',
+};
+
+// ---------- start ----------
+async function boot() {
+  S.state = await api('/api/state');
+  const st = S.state;
+  $('#env').textContent = st.environment.toUpperCase();
+  $('#env').className = 'env ' + st.environment;
+  $('#today').textContent = st.shippedToday;
+  $('#stationName').textContent = st.station ? st.station.name : '';
+  $('#logout').hidden = !(st.loginNeeded && st.station);
+  $('#exactDot').innerHTML = `<span class="dot ${st.exactConnected ? '' : 'off'}"></span>Exact ${st.exactConnected ? '' : 'niet gekoppeld'}`;
+  if (st.loginNeeded && !st.station) return viewLogin();
+  S.profile = st.defaultProfile;
+  await loadOpen();
+  viewMain();
+}
+
+$('#logout').onclick = async () => { await api('/api/logout', {}); location.reload(); };
+
+function viewLogin() {
+  app.innerHTML = `
+    <form class="card pad login" id="loginForm">
+      <div class="h2">Aanmelden op een pakstation</div>
+      <label>Pakstation
+        <select name="station">${S.state.stations.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select>
+      </label>
+      <label>Code
+        <input class="f mono" name="code" type="password" inputmode="numeric" autocomplete="off" required>
+      </label>
+      <div class="msg" id="loginMsg" role="alert"></div>
+      <button class="primary" type="submit">Aanmelden</button>
+    </form>`;
+  $('#loginForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    try { await api('/api/login', { station: f.get('station'), code: f.get('code') }); location.reload(); }
+    catch (err) { $('#loginMsg').textContent = err.message; }
+  };
+}
+
+async function loadOpen() {
+  try { S.open = await api('/api/open'); } catch (err) { S.open = []; S.openError = err.message; }
+}
+
+// ---------- hoofdscherm ----------
+function groupsFor() {
+  const groups = [];
+  for (const p of S.state.profiles) if (!groups.includes(p.group)) groups.push(p.group);
+  return groups;
+}
+const profile = () => S.state.profiles.find((p) => p.code === S.profile);
+
+function viewMain(message = '') {
+  const d = S.delivery;
+  const st = S.state;
+  const banners = [];
+  if (st.mock) banners.push('<div class="banner"><b>Testmodus.</b> Dit zijn voorbeeldleveringen. Er gaat niets naar Exact of nShift. Probeer 90001 tot en met 90004.</div>');
+  if (!st.exactConnected) banners.push('<div class="banner"><b>Exact is nog niet gekoppeld.</b> <a href="/exact/koppelen">Koppel Exact</a> om leveringen op te halen.</div>');
+  if (!st.senderComplete) banners.push('<div class="banner"><b>Het afzenderadres is niet compleet.</b> Vul huisnummer en postcode in bij de instellingen voordat je boekt.</div>');
+
+  app.innerHTML = `
+    ${banners.join('')}
+    <form class="scan" id="scanForm">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#1D4ED8" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 011-1h2M17 4h2a1 1 0 011 1v2M20 17v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2"/><path d="M8 8v8M11 8v8M14 8v8M17 8v8"/></svg>
+      <label for="scan">Scan</label>
+      <input id="scan" autocomplete="off" placeholder="Scan of typ een levernummer of ordernummer…">
+      <span class="hint">${S.lastScan ? `Laatste scan: <span class="mono">${esc(S.lastScan)}</span>` : ''}</span>
+      <span class="msg" id="scanMsg" role="alert">${esc(message)}</span>
+    </form>
+    <div class="cols">
+      <section class="left">
+        ${d ? orderHtml(d) : `<div class="card empty">Scan een levering om te beginnen, of kies er hieronder een.</div>`}
+        <div class="card" style="padding:16px 22px">
+          <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline">
+            <div style="font-weight:600">Gepickt, nog niet verzonden <span class="muted" style="font-weight:400">· ${S.open.length}</span></div>
+            <div class="muted" style="font-size:13px">Tik om te openen</div>
+          </div>
+          ${S.openError ? `<div class="msg" style="margin-top:8px">${esc(S.openError)}</div>` : ''}
+          <div class="chips">${S.open.map((o) => `<button type="button" class="chip" data-open="${esc(o.deliveryNumber)}">${esc(o.deliveryNumber)} · ${esc((o.customerName || '').slice(0, 22))}</button>`).join('') || '<span class="muted">Niets open.</span>'}</div>
+        </div>
+      </section>
+      <aside class="right">${d ? shipHtml(d) : ''}</aside>
+    </div>`;
+
+  $('#scanForm').onsubmit = (e) => { e.preventDefault(); const v = $('#scan').value.trim(); if (v) find(v); };
+  app.querySelectorAll('[data-open]').forEach((b) => (b.onclick = () => find(b.dataset.open)));
+  if (d) bindShip();
+  else $('#scan').focus();
+}
+
+function orderHtml(d) {
+  const r = d.receiver;
+  const total = d.lines.reduce((s, l) => s + Number(l.delivered || 0), 0);
+  const complete = d.lines.every((l) => Number(l.delivered) >= Number(l.ordered));
+  return `
+    <div class="card pad">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start">
+        <div>
+          <div class="eyebrow">Levering</div>
+          <div class="big">${esc(d.deliveryNumber)}</div>
+          <div class="muted" style="font-size:14px;margin-top:4px">${d.salesOrderNumber ? `Verkooporder <span class="mono" style="color:var(--ink)">${esc(d.salesOrderNumber)}</span>` : ''}${d.pickedBy ? ` · gepickt door ${esc(d.pickedBy)}` : ''}</div>
+        </div>
+        <div class="pill ${complete ? '' : 'warn'}">${complete ? ICON.check + 'Volledig gepickt' : 'Deellevering'}</div>
+      </div>
+      ${d.trackingNumber ? `<div class="banner" style="margin-top:16px"><b>Let op:</b> deze levering is al verzonden (${esc(d.trackingNumber)}).</div>` : ''}
+      <div class="two">
+        <div><div class="sub">Afleveradres</div><div style="margin-top:4px;line-height:1.45">${esc(r.name)}<br>${esc(r.street)} ${esc(r.houseNo)}<br>${esc(r.zipCode)} ${esc(r.city)}, ${esc(r.country)}</div></div>
+        <div><div class="sub">Opmerking</div><div style="margin-top:4px;line-height:1.45">${esc(d.remarks) || '<span class="muted">Geen</span>'}</div></div>
+      </div>
+    </div>
+    <div class="card" style="overflow:hidden">
+      <div style="padding:16px 22px;font-weight:600;border-bottom:1px solid var(--line)">Regels <span class="muted" style="font-weight:400">· ${d.lines.length} ${d.lines.length === 1 ? 'artikel' : 'artikelen'}, ${qty(total)} stuks</span></div>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Artikel</th><th>Omschrijving</th><th>Locatie</th><th class="r">Besteld</th><th class="r">Gepickt</th></tr></thead>
+        <tbody>${d.lines.map((l) => `<tr><td class="mono">${esc(l.itemCode)}</td><td>${esc(l.description)}</td><td class="mono muted">${esc(l.location) || '—'}</td><td class="r">${qty(l.ordered)}</td><td class="r ${Number(l.delivered) >= Number(l.ordered) ? 'ok' : 'short'}">${qty(l.delivered)}</td></tr>`).join('')}</tbody>
+      </table></div>
+    </div>`;
+}
+
+function shipHtml(d) {
+  const groups = groupsFor();
+  const cur = profile();
+  const services = S.state.profiles.filter((p) => p.group === cur.group);
+  const pickup = cur.group === 'Afhalen';
+  const totalW = S.boxes.reduce((s, b) => s + (parseFloat(String(b.weight).replace(',', '.')) || 0), 0);
+  return `
+    <div class="card pad">
+      <div><div class="h2">Verzending</div>${S.reason ? `<div class="muted" style="font-size:14px;margin-top:4px">${S.manual ? 'Zelf gekozen' : `Voorstel op basis van: ${esc(S.reason)}`}</div>` : ''}</div>
+      <div>
+        <div class="sub" style="margin-bottom:8px" id="lblCarrier">Vervoerder</div>
+        <div class="seg" role="group" aria-labelledby="lblCarrier">${groups.map((g) => `<button type="button" data-group="${esc(g)}" aria-pressed="${g === cur.group}">${esc(g)}</button>`).join('')}</div>
+      </div>
+      ${services.length > 1 ? `<div><label class="sub" for="service" style="display:block;margin-bottom:8px">Dienst</label><select id="service">${services.map((p) => `<option value="${esc(p.code)}" ${p.code === cur.code ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select></div>` : ''}
+      ${pickup ? '' : `
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+          <div class="sub">Colli</div>
+          <div class="stepper"><button type="button" id="less" aria-label="Eén doos minder">−</button><output id="count">${S.boxes.length}</output><button type="button" id="more" aria-label="Eén doos meer">+</button></div>
+        </div>
+        ${S.boxes.map((b, i) => `
+          <div class="box"><b>Doos ${i + 1}</b>
+            <label>Verpakking<select data-type="${i}">${S.state.packageTypes.map((t) => `<option value="${esc(t.code)}" ${t.code === b.type ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select></label>
+            <label>Gewicht (kg)<input class="f" data-weight="${i}" inputmode="decimal" autocomplete="off" value="${esc(b.weight)}"></label>
+          </div>`).join('')}
+      </div>
+      <div class="sum">
+        <div><span class="muted">Labels</span><span>${S.boxes.length} × labelprinter</span></div>
+        <div><span class="muted">Pakbon</span><span>1 × A4</span></div>
+        <div><span class="muted">Totaalgewicht</span><span class="mono" style="font-weight:600" id="totalW">${kg(totalW)}</span></div>
+      </div>`}
+      <div class="msg" id="shipMsg" role="alert"></div>
+      <button type="button" class="primary" id="go" ${S.busy ? 'disabled' : ''}>${ICON.print}${S.busy ? 'Bezig…' : pickup ? 'Afmelden &amp; pakbon' : 'Boek &amp; print'}<kbd>F9</kbd></button>
+    </div>`;
+}
+
+function bindShip() {
+  app.querySelectorAll('[data-group]').forEach((b) => (b.onclick = () => {
+    S.profile = S.state.profiles.find((p) => p.group === b.dataset.group).code; S.manual = true; viewMain();
+  }));
+  const service = $('#service'); if (service) service.onchange = () => { S.profile = service.value; S.manual = true; viewMain(); };
+  const less = $('#less'), more = $('#more');
+  if (less) less.onclick = () => { if (S.boxes.length > 1) { S.boxes.pop(); applyRule(); viewMain(); } };
+  if (more) more.onclick = () => { if (S.boxes.length < 30) { S.boxes.push({ type: S.boxes.at(-1).type, weight: '' }); applyRule(); viewMain(); focusWeight(S.boxes.length - 1); } };
+  app.querySelectorAll('[data-type]').forEach((el) => (el.onchange = () => { const i = Number(el.dataset.type); S.boxes[i].type = el.value; applyRule(); viewMain(); focusWeight(i); }));
+  app.querySelectorAll('[data-weight]').forEach((el) => {
+    el.oninput = () => {
+      S.boxes[el.dataset.weight].weight = el.value; el.classList.remove('bad');
+      const t = S.boxes.reduce((s, b) => s + (parseFloat(String(b.weight).replace(',', '.')) || 0), 0);
+      $('#totalW').textContent = kg(t);
+    };
+    el.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); const n = app.querySelector(`[data-weight="${Number(el.dataset.weight) + 1}"]`); n ? n.focus() : $('#go').focus(); } };
+  });
+  $('#go').onclick = () => ship();
+  if (!S.busy) focusWeight(0);
+}
+const focusWeight = (i) => { const el = app.querySelector(`[data-weight="${i}"]`); if (el) { el.focus(); el.select(); } else { const go = $('#go'); if (go) go.focus(); } };
+
+document.addEventListener('keydown', (e) => { if (e.key === 'F9' && $('#go') && !S.busy) { e.preventDefault(); ship(); } });
+
+async function find(q) {
+  S.lastScan = q;
+  try {
+    const r = await api('/api/find?q=' + encodeURIComponent(q));
+    S.delivery = r.delivery;
+    S.boxes = [{ type: 'M', weight: '' }];
+    S.manual = false; S.exactProfile = r.suggestedProfile ? r.suggestedProfile.code : null;
+    applyRule();
+    S.overrides = null;
+    viewMain();
+  } catch (err) {
+    S.delivery = null;
+    viewMain(err.message);
+  }
+}
+
+async function ship(overrides) {
+  if (S.busy || !S.delivery) return;
+  const pickup = profile().group === 'Afhalen';
+  if (!pickup) {
+    const bad = S.boxes.findIndex((b) => !(parseFloat(String(b.weight).replace(',', '.')) > 0));
+    if (bad >= 0) { const el = app.querySelector(`[data-weight="${bad}"]`); if (el) { el.classList.add('bad'); el.focus(); } const m = $('#shipMsg'); if (m) m.textContent = `Vul het gewicht van doos ${bad + 1} in.`; return; }
+  }
+  S.busy = true; if ($('#go')) { $('#go').disabled = true; }
+  try {
+    const r = await api('/api/ship', { deliveryNumber: S.delivery.deliveryNumber, profile: S.profile, packages: S.boxes, receiver: overrides || undefined });
+    S.busy = false;
+    $('#today').textContent = r.shippedToday ?? $('#today').textContent;
+    viewDone(r);
+    printPakbon(S.delivery.deliveryNumber);
+    loadOpen();
+  } catch (err) {
+    S.busy = false;
+    if (err.status === 409 || err.status === 404 || err.status === 401) { viewMain(err.message); return; }
+    viewError(err);
+  }
+}
+
+function printPakbon(number) {
+  const f = $('#printframe');
+  f.hidden = false; f.style.cssText = 'position:fixed;width:0;height:0;border:0;visibility:hidden';
+  f.src = '/pakbon/' + encodeURIComponent(number) + '?t=' + Date.now();
+}
+
+// ---------- klaar ----------
+function viewDone(r) {
+  const d = S.delivery;
+  app.innerHTML = `
+    <div class="result">
+      <div class="card hero">
+        <div class="badge" style="color:var(--green)"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></div>
+        <div style="flex:1 1 360px;min-width:0">
+          <h1>${r.pickup ? `Levering ${esc(r.deliveryNumber)} is afgemeld` : `Levering ${esc(r.deliveryNumber)} is verzonden`}</h1>
+          <div class="muted" style="margin-top:6px;font-size:17px">${esc(r.customer)}${r.pickup ? ' · afgehaald' : ` · ${esc(r.carrier)} ${esc(r.service)} · ${r.packages} colli · ${kg(r.weight)}`}</div>
+        </div>
+        ${r.tracking ? `<div style="text-align:right"><div class="sub">Track &amp; trace</div><div class="mono" style="font-size:20px;font-weight:600;margin-top:2px">${esc(r.tracking)}</div></div>` : ''}
+      </div>
+      ${r.exactWarning ? `<div class="banner"><b>Let op:</b> ${esc(r.exactWarning)} Vul het nummer handmatig in bij de levering in Exact.</div>` : ''}
+      ${r.noTrackingInResponse ? `<div class="banner"><b>Let op:</b> nShift gaf geen trackingnummer terug. De zending is wel geboekt onder referentie ${esc(r.reference)}.</div>` : ''}
+      <div class="card steps">
+        ${r.steps.map((s) => `<div><span style="color:var(--green)">${ICON.check}</span><span class="t">${esc(s.text)}</span><span class="mono muted" style="font-size:14px">${(s.ms / 1000).toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s</span></div>`).join('')}
+        <div><span style="color:var(--green)">${ICON.check}</span><span class="t">Pakbon naar de printer gestuurd</span><span></span></div>
+      </div>
+      <div class="row">
+        <button class="primary" id="next">Volgende levering</button>
+        ${r.pickup ? '' : '<button class="secondary" id="relabel">Herdruk label</button>'}
+        <button class="secondary" id="repak">Herdruk pakbon</button>
+      </div>
+      <div class="msg" id="doneMsg" role="status" style="color:var(--muted)"></div>
+    </div>`;
+  const next = () => { S.delivery = null; viewMain(); };
+  $('#next').onclick = next; $('#next').focus();
+  $('#repak').onclick = () => { printPakbon(d.deliveryNumber); $('#doneMsg').textContent = 'Pakbon opnieuw naar de printer gestuurd.'; };
+  if ($('#relabel')) $('#relabel').onclick = async () => {
+    try { await api('/api/reprint', { reference: r.reference }); $('#doneMsg').textContent = 'Label opnieuw naar de printer gestuurd.'; }
+    catch (err) { $('#doneMsg').textContent = err.message; }
+  };
+}
+
+// ---------- fout ----------
+function viewError(err) {
+  const d = S.delivery;
+  const rc = { ...(d.receiver || {}), ...(err.data?.receiver || {}) };
+  const addr = Boolean(err.data?.addressProblem);
+  app.innerHTML = `
+    <div class="result">
+      <div class="card hero err">
+        <div class="badge">${ICON.warn}</div>
+        <div style="flex:1 1 420px;min-width:0">
+          <h1>Levering ${esc(d.deliveryNumber)} is niet geboekt. Er is niets geprint.</h1>
+          <div class="muted" style="margin-top:6px;font-size:17px">${esc(d.customerName)} · ${esc(profile().group)}</div>
+          <div class="errbox"><b>${addr ? 'Het afleveradres wordt niet geaccepteerd' : 'De boeking is geweigerd'}</b>${esc(err.message)}</div>
+        </div>
+      </div>
+      <form class="card pad" id="fix" style="display:flex;flex-direction:column;gap:14px">
+        <div class="h2">Afleveradres ${addr ? 'corrigeren' : 'controleren'}</div>
+        <div class="grid3">
+          <label>Straat<input class="f" name="street" value="${esc(rc.street)}"></label>
+          <label>Huisnummer<input class="f mono" name="houseNo" value="${esc(rc.houseNo)}"></label>
+          <label>Postcode<input class="f mono" name="zipCode" value="${esc(rc.zipCode)}"></label>
+          <label>Plaats<input class="f" name="city" value="${esc(rc.city)}"></label>
+        </div>
+        <div class="muted" style="font-size:14px">De correctie geldt alleen voor deze zending. Pas het adres ook aan in Exact, anders gaat het de volgende keer weer mis.</div>
+        <div class="row">
+          <button class="primary" type="submit">Opnieuw boeken &amp; printen</button>
+          <button class="secondary" type="button" id="back">Terug naar de levering</button>
+        </div>
+      </form>
+      <div class="banner"><b>Noodroute:</b> werkt de terminal of nShift niet, boek de zending dan handmatig in MyTranssmart en vul het trackingnummer in bij de levering in Exact.</div>
+    </div>`;
+  $('#back').onclick = () => viewMain();
+  $('#fix').onsubmit = (e) => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); ship(f); };
+  $('#fix [name=zipCode]').focus();
+}
+
+boot().catch((err) => { app.innerHTML = `<div class="banner"><b>De terminal kan niet starten.</b> ${esc(err.message)}</div>`; });
+</script>
+</body>
+</html>

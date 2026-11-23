@@ -1,0 +1,249 @@
+const express = require('express');
+const crypto = require('crypto');
+const path = require('path');
+const cfg = require('./lib/config');
+const store = require('./lib/store');
+const mock = require('./lib/mock');
+
+const exact = cfg.mock ? mock.exact : require('./lib/exact');
+const nshift = cfg.mock ? mock.nshift : require('./lib/nshift');
+const { buildShipment } = require('./lib/nshift');
+const pakbon = require('./lib/pakbon');
+
+const app = express();
+app.use(express.json({ limit: '200kb' }));
+app.set('trust proxy', 1);
+
+// ---------- aanmelden per pakstation ----------
+const loginNeeded = cfg.stations.some((s) => s.code);
+// Met echte koppelingen mag de terminal nooit zonder aanmeldcode online staan.
+if (!cfg.mock && cfg.stations.some((s) => !s.code)) {
+  console.error('Stel voor elk pakstation een STATION_n_CODE in voordat je MOCK uitzet.');
+  process.exit(1);
+}
+const sign = (v) => crypto.createHmac('sha256', cfg.sessionSecret).update(v).digest('hex').slice(0, 32);
+
+function stationFromCookie(req) {
+  const m = /(?:^|;\s*)st=([^;]+)/.exec(req.headers.cookie || '');
+  if (!m) return null;
+  const [id, sig] = decodeURIComponent(m[1]).split('.');
+  if (!id || sig !== sign(id)) return null;
+  return cfg.stations.find((s) => s.id === id) || null;
+}
+
+function currentStation(req) {
+  if (!loginNeeded) return cfg.stations[0];
+  return stationFromCookie(req);
+}
+
+function requireStation(req, res, next) {
+  const st = currentStation(req);
+  if (!st) return res.status(401).json({ error: 'Meld je eerst aan op dit pakstation.' });
+  req.station = st;
+  next();
+}
+
+app.post('/api/login', (req, res) => {
+  const st = cfg.stations.find((s) => s.id === String(req.body.station));
+  const ok =
+    st && st.code && String(req.body.code || '').length === st.code.length &&
+    crypto.timingSafeEqual(Buffer.from(String(req.body.code)), Buffer.from(st.code));
+  if (!ok) return res.status(401).json({ error: 'Code klopt niet.' });
+  const secure = req.secure ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `st=${st.id}.${sign(st.id)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000${secure}`);
+  res.json({ ok: true });
+});
+
+app.post('/api/logout', (req, res) => {
+  res.setHeader('Set-Cookie', 'st=; HttpOnly; Path=/; Max-Age=0');
+  res.json({ ok: true });
+});
+
+// ---------- algemene gegevens voor het scherm ----------
+app.get('/api/state', (req, res) => {
+  const st = currentStation(req);
+  const senderComplete = Boolean(cfg.sender.houseNo && cfg.sender.zipCode);
+  res.json({
+    mock: cfg.mock,
+    environment: cfg.mock ? 'test' : /accept/.test(cfg.nshift.baseUrl) ? 'acceptatie' : 'productie',
+    loginNeeded,
+    station: st ? { id: st.id, name: st.name } : null,
+    stations: cfg.stations.map((s) => ({ id: s.id, name: s.name })),
+    profiles: cfg.profiles.map(({ code, group, label, countries }) => ({ code, group, label, countries })),
+    defaultProfile: cfg.defaultProfile,
+    packageTypes: cfg.packageTypes.map(({ code, label, kind }) => ({ code, label, kind })),
+    carrierRule: cfg.carrierRule,
+    exactConnected: exact.isConnected(),
+    senderComplete: cfg.mock || senderComplete,
+    shippedToday: store.todayLog().filter((e) => e.ok).length,
+  });
+});
+
+const wrap = (fn) => (req, res) =>
+  fn(req, res).catch((err) => {
+    console.error(err);
+    res.status(500).json({ error: err.message, source: err.name });
+  });
+
+app.get('/api/open', requireStation, wrap(async (req, res) => {
+  res.json(await exact.openDeliveries());
+}));
+
+app.get('/api/find', requireStation, wrap(async (req, res) => {
+  const found = await exact.findDeliveries(req.query.q);
+  if (!found.length) return res.status(404).json({ error: `Geen levering gevonden voor "${req.query.q}".` });
+  // Bij meerdere leveringen op één order: neem de nieuwste die nog niet verzonden is.
+  const target = found.find((d) => !d.trackingNumber) || found[0];
+  const detail = await exact.deliveryDetail(target);
+  res.json({
+    delivery: detail,
+    suggestedProfile: suggestProfile(detail),
+    others: found.filter((d) => d.id !== target.id).map((d) => d.deliveryNumber),
+  });
+}));
+
+// Staat er in Exact een leveringswijze die gelijk is aan een profielcode, dan gaat
+// die voor. Anders kiest het scherm op basis van de huisregel (aantal en soort colli).
+function suggestProfile(delivery) {
+  const byCode = cfg.profiles.find((p) => p.code === delivery.shippingMethodCode);
+  return byCode ? { code: byCode.code } : null;
+}
+
+// ---------- boeken en printen ----------
+
+app.post('/api/ship', requireStation, wrap(async (req, res) => {
+  const t0 = Date.now();
+  const steps = [];
+  const step = (text) => steps.push({ text, ms: Date.now() - t0 });
+  const b = req.body || {};
+
+  const found = await exact.findDeliveries(b.deliveryNumber);
+  const head = found.find((d) => String(d.deliveryNumber) === String(b.deliveryNumber));
+  if (!head) return res.status(404).json({ error: 'Deze levering bestaat niet meer in Exact.' });
+  if (head.trackingNumber && !b.force) {
+    return res.status(409).json({ error: `Deze levering is al verzonden (${head.trackingNumber}).`, alreadyShipped: true });
+  }
+  const delivery = await exact.deliveryDetail(head);
+
+  const profile = cfg.profiles.find((p) => p.code === b.profile);
+  if (!profile) return res.status(400).json({ error: 'Kies een vervoerder.' });
+
+  // Afhalen: niets boeken, alleen afmelden en de pakbon printen.
+  if (!profile.carrier) {
+    await exact.writeTracking(delivery.id, 'AFGEHAALD');
+    step('Afgemeld als afgehaald in Exact');
+    store.appendLog({ ok: true, station: req.station.name, deliveryNumber: delivery.deliveryNumber, profile: profile.code, tracking: 'AFGEHAALD', customer: delivery.customerName });
+    return res.json({ ok: true, pickup: true, steps, deliveryNumber: delivery.deliveryNumber, customer: delivery.customerName });
+  }
+
+  // Pakketten controleren
+  const packages = (Array.isArray(b.packages) ? b.packages : []).map((p) => {
+    const type = cfg.packageTypes.find((t) => t.code === p.type) || cfg.packageTypes[0];
+    return { ...type, weight: Number(String(p.weight).replace(',', '.')) };
+  });
+  if (!packages.length || packages.length > 30) return res.status(400).json({ error: 'Geef minimaal één doos op.' });
+  if (packages.some((p) => !(p.weight > 0) || p.weight > 1000)) {
+    return res.status(400).json({ error: 'Vul bij elke doos een gewicht in.', field: 'weight' });
+  }
+
+  // Adres: eventuele correctie van de inpakker geldt alleen voor deze zending.
+  const receiver = { ...delivery.receiver };
+  for (const k of ['name', 'street', 'houseNo', 'zipCode', 'city', 'country', 'contact', 'phone', 'email']) {
+    if (b.receiver && typeof b.receiver[k] === 'string' && b.receiver[k].trim()) receiver[k] = b.receiver[k].trim().slice(0, 80);
+  }
+  const missing = ['name', 'street', 'zipCode', 'city', 'country'].filter((k) => !receiver[k]);
+  if (missing.length) {
+    return res.status(400).json({ error: 'Het afleveradres is niet compleet.', addressProblem: true, receiver });
+  }
+  if (!cfg.mock && !(cfg.sender.houseNo && cfg.sender.zipCode)) {
+    return res.status(500).json({ error: 'Het afzenderadres is nog niet ingesteld (SENDER_HOUSENO en SENDER_ZIP).' });
+  }
+
+  const totalWeight = Number(packages.reduce((sum, p) => sum + p.weight, 0).toFixed(2));
+
+  // nShift wil een unieke referentie; bij een nieuwe poging komt er een volgnummer achter.
+  const earlier = store.attempts(delivery.deliveryNumber);
+  const reference = `GL${delivery.deliveryNumber}${earlier ? `-${earlier + 1}` : ''}`;
+  const shipment = buildShipment({ reference, profile, receiver, packages, instruction: (b.instruction || '').slice(0, 250) });
+
+  let booked;
+  try {
+    booked = await nshift.book(req.station, shipment);
+  } catch (err) {
+    store.appendLog({ ok: false, station: req.station.name, deliveryNumber: delivery.deliveryNumber, reference, profile: profile.code, error: err.message });
+    return res.status(422).json({
+      error: err.message,
+      source: 'nshift',
+      addressProblem: /adres|address|postcode|zip|postal|city|plaats|street|straat/i.test(err.message),
+      receiver,
+      reference,
+    });
+  }
+  step('Zending geboekt bij nShift');
+  if (booked.printed) step(`${packages.length} ${packages.length === 1 ? 'label' : 'labels'} naar de labelprinter gestuurd`);
+
+  const tracking = booked.trackingNumbers.join(', ');
+  if (!tracking) store.writeJson(`antwoord-${reference}.json`, booked.raw);
+
+  // Trackingnummer terugschrijven. Lukt dat niet, dan is de zending wel geboekt:
+  // dat melden we duidelijk, zodat het nummer niet verloren gaat.
+  let exactWarning = '';
+  try {
+    await exact.writeTracking(delivery.id, tracking || reference);
+    step('Trackingnummer teruggeschreven naar Exact');
+  } catch (err) {
+    try {
+      await exact.writeTracking(delivery.id, booked.trackingNumbers[0] || reference);
+      step('Trackingnummer teruggeschreven naar Exact');
+    } catch (err2) {
+      exactWarning = `Geboekt, maar het trackingnummer kon niet naar Exact: ${err2.message}`;
+    }
+  }
+
+  store.appendLog({
+    ok: true, station: req.station.name, deliveryNumber: delivery.deliveryNumber, salesOrderNumber: delivery.salesOrderNumber,
+    reference, profile: profile.code, tracking, packages: packages.length,
+    weight: totalWeight, customer: delivery.customerName, exactWarning,
+  });
+
+  res.json({
+    ok: true, steps, reference, tracking, trackingUrl: booked.trackingUrl,
+    noTrackingInResponse: !tracking, exactWarning,
+    deliveryNumber: delivery.deliveryNumber, salesOrderNumber: delivery.salesOrderNumber,
+    customer: delivery.customerName, carrier: profile.group, service: profile.label,
+    packages: packages.length, weight: totalWeight,
+    shippedToday: store.todayLog().filter((e) => e.ok).length,
+  });
+}));
+
+app.post('/api/reprint', requireStation, wrap(async (req, res) => {
+  await nshift.reprint(req.station, String(req.body.reference || ''));
+  res.json({ ok: true });
+}));
+
+app.get('/api/log', requireStation, (req, res) => res.json(store.todayLog().reverse()));
+
+// ---------- pakbon ----------
+app.get('/pakbon/:number', requireStation, wrap(async (req, res) => {
+  const found = await exact.findDeliveries(req.params.number);
+  const head = found.find((d) => String(d.deliveryNumber) === String(req.params.number));
+  if (!head) return res.status(404).send('Levering niet gevonden.');
+  res.type('html').send(pakbon.render(await exact.deliveryDetail(head), cfg.sender));
+}));
+
+// ---------- Exact eenmalig koppelen ----------
+if (!cfg.mock) {
+  const realExact = require('./lib/exact');
+  app.get('/exact/koppelen', requireStation, (req, res) => res.redirect(realExact.authorizeUrl()));
+  app.get('/exact/callback', requireStation, wrap(async (req, res) => {
+    if (!req.query.code) return res.status(400).send('Geen code ontvangen van Exact.');
+    await realExact.exchangeCode(String(req.query.code));
+    res.redirect('/');
+  }));
+}
+
+app.use(express.static(path.join(__dirname, 'public')));
+
+app.listen(cfg.port, () => {
+  console.log(`Verzendterminal draait op poort ${cfg.port}${cfg.mock ? ' (testmodus, geen echte koppelingen)' : ''}`);
+});

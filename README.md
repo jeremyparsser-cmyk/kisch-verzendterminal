@@ -66,7 +66,7 @@ Start Chrome op het pakstation met `--kiosk-printing`. De pakbon gaat dan zonder
 
 ## Directe link vanuit Exact
 
-`/?levering=137654` opent de terminal direct op die levering. `/?order=301881` zoekt op verkoopordernummer en pakt de nieuwste levering van die order die nog niet verzonden is. Hiermee kan een Flex-knop in Exact Online (bijvoorbeeld op de goederenlevering, pagina `SlsShipmentEntry.aspx`) de terminal openen op het juiste record.
+`/?levering=137654` opent de terminal direct op die levering. `/?order=301881` zoekt op verkoopordernummer en pakt de nieuwste levering van die order die nog niet verzonden is. De Flex-knop **Verzenden** op de verkooporder in Exact Online gebruikt de tweede vorm; zie `exact/README.md` voor het bestand en wat er getest is.
 
 ## Als er iets misgaat
 

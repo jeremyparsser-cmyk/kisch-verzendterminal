@@ -253,7 +253,7 @@ function viewMain(message = '') {
           <div class="chips">${S.open.map((o) => `<button type="button" class="chip" data-open="${esc(o.deliveryNumber)}">${esc(o.deliveryNumber)} · ${esc((o.customerName || '').slice(0, 22))}</button>`).join('') || '<span class="muted">Niets open.</span>'}</div>
         </div>
       </section>
-      <aside class="right">${d ? shipHtml(d) : ''}</aside>
+      ${d ? `<aside class="right">${shipHtml(d)}</aside>` : ''}
     </div>`;
 
   $('#scanForm').onsubmit = (e) => { e.preventDefault(); const v = $('#scan').value.trim(); if (v) find(v); };

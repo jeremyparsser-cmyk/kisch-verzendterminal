@@ -90,7 +90,7 @@ app.get('/api/open', requireStation, wrap(async (req, res) => {
 }));
 
 app.get('/api/find', requireStation, wrap(async (req, res) => {
-  const found = await exact.findDeliveries(req.query.q);
+  const found = await exact.findDeliveries(req.query.q, { orderOnly: req.query.type === 'order' });
   if (!found.length) return res.status(404).json({ error: `Geen levering gevonden voor "${req.query.q}".` });
   // Bij meerdere leveringen op één order: neem de nieuwste die nog niet verzonden is.
   const target = found.find((d) => !d.trackingNumber) || found[0];

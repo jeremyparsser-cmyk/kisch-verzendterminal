@@ -187,8 +187,9 @@ async function boot() {
   S.profile = st.defaultProfile;
   await loadOpen();
   // Directe link, bijvoorbeeld vanaf een knop in Exact: /?levering=137654
-  const direct = new URLSearchParams(location.search).get('levering');
-  if (direct) { history.replaceState(null, '', location.pathname); return find(direct); }
+  const qs = new URLSearchParams(location.search);
+  const direct = qs.get('levering') || qs.get('order');
+  if (direct) { history.replaceState(null, '', location.pathname); return find(direct, qs.get('order') ? 'order' : ''); }
   viewMain();
 }
 
@@ -354,10 +355,10 @@ const focusWeight = (i) => { const el = app.querySelector(`[data-weight="${i}"]`
 
 document.addEventListener('keydown', (e) => { if (e.key === 'F9' && $('#go') && !S.busy) { e.preventDefault(); ship(); } });
 
-async function find(q) {
+async function find(q, type = '') {
   S.lastScan = q;
   try {
-    const r = await api('/api/find?q=' + encodeURIComponent(q));
+    const r = await api('/api/find?q=' + encodeURIComponent(q) + (type ? '&type=' + type : ''));
     S.delivery = r.delivery;
     S.boxes = [{ type: 'M', weight: '' }];
     S.manual = false; S.exactProfile = r.suggestedProfile ? r.suggestedProfile.code : null;

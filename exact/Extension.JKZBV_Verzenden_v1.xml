@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension code="JKZBV_Verzenden" version="1.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="Extensions.xsd">
+
+  <applicationextensions>
+    <applicationextension application="SlsShipmentEntry.aspx">
+      <button
+        caption="Verzenden"
+        id="JKZBV_Verzenden"
+        href="https://terminal-production-23755aab.up.railway.app/?order={SalesOrderNumber}"
+        showinnewtab="true"
+        existing="false"/>
+    </applicationextension>
+  </applicationextensions>
+
+</extension>

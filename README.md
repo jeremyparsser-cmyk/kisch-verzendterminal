@@ -104,8 +104,15 @@ Met `EXACT_WRITEBACK=0` leest de terminal wel uit Exact maar schrijft niets teru
 
 ## Locaties van BizBloqs naar Exact
 
-`node scripts/bizbloqs-naar-exact.js export.csv [uitvoermap] [--variant=laatste|geen]` zet de Stock List-export uit BizBloqs om naar drie importbestanden voor Exact (opslaglocaties, artikelen per locatie, voorraad per locatie) en een `controle.txt` met alles wat nog nagekeken moet worden. Exact staat maximaal 10 tekens toe voor een locatiecode; de magazijncodes zijn er 11. `laatste` maakt van `A03-05-30-C` de code `A03-05-30C`, `geen` maakt er `A030530C` van. De volledige code komt in de omschrijving.
+`node scripts/bizbloqs-naar-exact.js export.csv [uitvoermap] [--variant=laatste|geen] [--magazijn=Karperweg]` zet de Stock List-export uit BizBloqs om naar drie importbestanden voor Exact (opslaglocaties, artikelen per locatie en een voorraadtelling per locatie) en een `controle.txt` met alles wat nog nagekeken moet worden. Exact staat maximaal 10 tekens toe voor een locatiecode; de magazijncodes zijn er 11. `laatste` maakt van `A03-05-30-C` de code `A03-05-30C`, `geen` maakt er `A030530C` van. De volledige code komt in de omschrijving.
 
 ## nShift-account per pakstation
 
 De login van nShift vul je in de terminal zelf in: **Instellingen** rechtsboven (`/instellingen.html`). De terminal test de login meteen en bewaart het wachtwoord versleuteld op de schijf (`nshift-accounts.json`, sleutel afgeleid van `SESSION_SECRET`). `NSHIFT_USER_n` en `NSHIFT_PASS_n` in de omgeving werken nog als terugvaloptie, maar zijn niet meer nodig.
+
+Getest in de demo-administratie op 1-12-2026:
+
+- **Opslaglocaties** (Import/Export > CSV/Excel > Opslaglocaties): "Anders gescheiden waarden", scheidingsteken `;`, kopregel Ja. Exact koppelt de kolommen zelf en importeert per 1.000 regels; klik op "Doorgaan met het importeren van huidig bestand" tot alles binnen is.
+- **Artikelen per opslaglocatie**: zelfde stappen. Een artikel mag op meer dan één locatie staan.
+- **Voorraadtelling**: geen kopregel in het bestand; in de wizard "Ja", "Aan een veranderende waarde", kolom 1, en dan de kolommen koppelen zoals bovenin het script staat. De telling komt als concept binnen en moet daarna in Exact verwerkt worden. Verwerken boekt de verschillen op de tegenrekening voorraad (voorraadverschillen).
+- De app vindt een locatie ook op de omschrijving. Daardoor werken de bestaande stellinglabels (met de volledige code in de barcode) zonder aanpassing.

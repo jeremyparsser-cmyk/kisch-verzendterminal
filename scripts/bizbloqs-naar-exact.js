@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Zet de Stock List-export uit BizBloqs om naar importbestanden voor Exact Online.
 //
-//   node scripts/bizbloqs-naar-exact.js export.csv [uitvoermap] [--variant=laatste|geen]
+//   node scripts/bizbloqs-naar-exact.js export.csv [uitvoermap] [--variant=laatste|geen] [--magazijn=Karperweg]
 //
 // Exact staat voor een opslaglocatie maximaal 10 tekens toe; de codes in het magazijn
 // (A03-05-30-C) zijn er 11. Twee varianten om dat passend te maken:
@@ -12,13 +12,34 @@
 // Uitvoer (puntkomma-gescheiden, met BOM zodat Excel de tekens goed leest):
 //   1-opslaglocaties.csv          Code;Omschrijving;Pickvolgnummer
 //   2-artikelen-per-locatie.csv   Artikel;Opslaglocatie
-//   3-voorraad-per-locatie.csv    Artikel;Opslaglocatie;Aantal;Eenheid
+//   3-voorraadtelling.csv         voorraad per locatie als voorraadtelling (zie hieronder)
 //   controle.txt                  alles wat een mens nog moet nakijken
 
 const fs = require('fs');
 const path = require('path');
 
 const MAX_CODE = 10;
+
+// De import van voorraadtellingen in Exact werkt anders dan de andere twee (getest in de demo, 1-12-2026):
+// - het bestand heeft GEEN kopregel met kolomnamen;
+// - elke regel begint met de omschrijving en het magazijn van de telling;
+// - de eerste regel van een telling is alleen de kop van die telling, de regels daarna zijn de telregels.
+// In de wizard: "Ja" (elke telling is te herkennen), "Aan een veranderende waarde", kolom 1.
+// Daarna koppelen: kolom 1 = Omschrijving: Kopregel, kolom 2 = Magazijncode,
+// kolom 3 = Artikelcode, kolom 4 = Opslaglocatie, kolom 5 = Nieuw.
+// De telling komt als concept binnen en moet in Exact nog verwerkt worden.
+const DEFAULT_LOCATION = '1'; // de standaardlocatie die Exact zelf aanmaakt
+
+function countRows(stock, warehouse, description) {
+  const head = [description, warehouse];
+  const rows = [[...head, '', '', '']];
+  for (const s of stock) if (s.code !== DEFAULT_LOCATION) rows.push([...head, s.item, s.code, s.quantity]);
+  // Wat op een echte locatie wordt geteld, moet van de standaardlocatie af. Artikelen die in
+  // BizBloqs zelf op locatie 1 liggen houden daar hun aantal.
+  const onDefault = new Map(stock.filter((s) => s.code === DEFAULT_LOCATION).map((s) => [s.item, s.quantity]));
+  for (const item of new Set(stock.map((s) => s.item))) rows.push([...head, item, DEFAULT_LOCATION, onDefault.get(item) || 0]);
+  return rows;
+}
 
 // ---------- inlezen ----------
 
@@ -134,7 +155,7 @@ function convert(rows, variant = 'laatste') {
 // ---------- wegschrijven ----------
 
 const cell = (v) => (/[;"\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
-const toCsv = (header, rows) => '﻿' + [header, ...rows].map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n';
+const toCsv = (header, rows) => '\uFEFF' + [...(header ? [header] : []), ...rows].map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n';
 
 function report(result, variant, source) {
   const n = result.notes;
@@ -162,17 +183,19 @@ function main() {
   const args = process.argv.slice(2);
   const variantArg = (args.find((a) => a.startsWith('--variant=')) || '').split('=')[1] || 'laatste';
   if (!['laatste', 'geen'].includes(variantArg)) throw new Error('Kies --variant=laatste of --variant=geen');
+  const warehouse = (args.find((a) => a.startsWith('--magazijn=')) || '').split('=')[1] || 'Karperweg';
   const [input, outDir = 'exact-import'] = args.filter((a) => !a.startsWith('--'));
   if (!input) {
-    console.error('Gebruik: node scripts/bizbloqs-naar-exact.js export.csv [uitvoermap] [--variant=laatste|geen]');
+    console.error('Gebruik: node scripts/bizbloqs-naar-exact.js export.csv [uitvoermap] [--variant=laatste|geen] [--magazijn=Karperweg]');
     process.exit(1);
   }
   const result = convert(parseCsv(fs.readFileSync(input, 'utf8')), variantArg);
   fs.mkdirSync(outDir, { recursive: true });
   const write = (name, content) => fs.writeFileSync(path.join(outDir, name), content);
-  write('1-opslaglocaties.csv', toCsv(['Code', 'Omschrijving', 'Pickvolgnummer'], result.locations.map((l) => [l.code, l.description, l.pickSequence])));
-  write('2-artikelen-per-locatie.csv', toCsv(['Artikel', 'Opslaglocatie'], result.stock.map((s) => [s.item, s.code])));
-  write('3-voorraad-per-locatie.csv', toCsv(['Artikel', 'Opslaglocatie', 'Aantal', 'Eenheid'], result.stock.map((s) => [s.item, s.code, s.quantity, s.unit])));
+  // Locatie 1 bestaat al als standaardlocatie in Exact en hoeft niet mee.
+  write('1-opslaglocaties.csv', toCsv(['Code', 'Omschrijving', 'Pickvolgnummer'], result.locations.filter((l) => l.code !== DEFAULT_LOCATION).map((l) => [l.code, l.description, l.pickSequence])));
+  write('2-artikelen-per-locatie.csv', toCsv(['Artikel', 'Opslaglocatie'], result.stock.filter((s) => s.code !== DEFAULT_LOCATION).map((s) => [s.item, s.code])));
+  write('3-voorraadtelling.csv', toCsv(null, countRows(result.stock, warehouse, `Locaties uit BizBloqs ${new Date().toISOString().slice(0, 10)}`)));
   const text = report(result, variantArg, path.basename(input));
   write('controle.txt', text);
   console.log(text);
@@ -183,4 +206,4 @@ if (require.main === module) {
   try { main(); } catch (err) { console.error(err.message); process.exit(1); }
 }
 
-module.exports = { parseCsv, parseQuantity, exactCode, convert };
+module.exports = { parseCsv, parseQuantity, exactCode, convert, countRows };

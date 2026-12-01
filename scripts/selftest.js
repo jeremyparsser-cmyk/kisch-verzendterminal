@@ -55,6 +55,12 @@ assert.strictEqual(conv.stock.find((x) => x.item === 'XYZ').quantity, 5, 'dubbel
 assert.strictEqual(conv.multi.length, 1);
 assert.deepStrictEqual(conv.notes.odd, ['1']);
 assert.strictEqual(conv.notes.clashes.length, 0);
+const telling = bb.countRows(conv.stock, 'Karperweg', 'Test');
+assert.deepStrictEqual(telling[0], ['Test', 'Karperweg', '', '', ''], 'eerste regel is alleen de kop van de telling');
+assert.ok(telling.some((r) => r[2] === 'ABC-1' && r[3] === 'A03-05-30C' && r[4] === 4));
+assert.ok(telling.some((r) => r[2] === 'ABC-1' && r[3] === '1' && r[4] === 0), 'standaardlocatie wordt leeggeteld');
+assert.ok(telling.some((r) => r[2] === 'XYZ' && r[3] === '1' && r[4] === 5), 'wat in BizBloqs op locatie 1 ligt blijft daar');
+assert.strictEqual(telling.filter((r) => r[2] === 'XYZ').length, 1);
 // nShift-accounts: versleuteld bewaren, terminal gaat voor op de omgeving
 const accounts = require('../lib/accounts');
 const lastig = 'P@$$w0rd#1 "x" ${{y}} é';

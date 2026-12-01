@@ -239,11 +239,17 @@ app.get('/pakbon/:number', requireStation, wrap(async (req, res) => {
   res.type('html').send(pakbon.render(await exact.deliveryDetail(head), cfg.sender));
 }));
 
+// Voor pagina's die je in de adresbalk opent: wie niet is aangemeld gaat naar het aanmeldscherm.
+function requireStationPage(req, res, next) {
+  if (!currentStation(req)) return res.redirect('/');
+  return requireStation(req, res, next);
+}
+
 // ---------- Exact eenmalig koppelen ----------
 if (!cfg.mock) {
   const realExact = require('./lib/exact');
-  app.get('/exact/koppelen', requireStation, (req, res) => res.redirect(realExact.authorizeUrl()));
-  app.get('/exact/callback', requireStation, wrap(async (req, res) => {
+  app.get('/exact/koppelen', requireStationPage, (req, res) => res.redirect(realExact.authorizeUrl()));
+  app.get('/exact/callback', requireStationPage, wrap(async (req, res) => {
     if (!req.query.code) return res.status(400).send('Geen code ontvangen van Exact.');
     await realExact.exchangeCode(String(req.query.code));
     res.redirect('/');

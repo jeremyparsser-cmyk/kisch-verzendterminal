@@ -1,6 +1,6 @@
 // Snelle controle van de losse onderdelen. Draai met: npm test
 const assert = require('assert');
-const { splitStreet } = require('../lib/address');
+const { splitStreet, formatZip } = require('../lib/address');
 const { buildShipment } = require('../lib/nshift');
 const cfg = require('../lib/config');
 
@@ -17,6 +17,11 @@ const cases = [
 for (const [input, street, houseNo] of cases) {
   assert.deepStrictEqual(splitStreet(input), { street, houseNo }, `adres: "${input}"`);
 }
+
+assert.strictEqual(formatZip('4561pg', 'NL'), '4561 PG');
+assert.strictEqual(formatZip('1041 BC', 'NL'), '1041 BC');
+assert.strictEqual(formatZip('3740', 'BE'), '3740');
+assert.strictEqual(formatZip('', 'NL'), '');
 
 const s = buildShipment({
   reference: 'GL1',

@@ -80,6 +80,17 @@ app.get('/api/state', (req, res) => {
   });
 });
 
+// Controle van de instellingen: alleen namen en ja/nee, nooit waarden.
+app.get('/api/setup', requireStation, (req, res) => {
+  const names = Object.keys(process.env).filter((k) => /^(NSHIFT|STATION|EXACT|SENDER|MOCK|DEFAULT_PROFILE)/.test(k)).sort();
+  res.json({
+    stations: cfg.stations.map((s) => ({ id: s.id, name: s.name, code: Boolean(s.code), nshiftUser: Boolean(s.nshiftUser), nshiftPass: Boolean(s.nshiftPass) })),
+    exact: { clientId: Boolean(cfg.exact.clientId), clientSecret: Boolean(cfg.exact.clientSecret), division: cfg.exact.division, connected: exact.isConnected(), writeback: cfg.exact.writeback },
+    nshift: { baseUrl: cfg.nshift.baseUrl, account: cfg.nshift.account, print: cfg.nshift.print },
+    variableNames: names,
+  });
+});
+
 const wrap = (fn) => (req, res) =>
   fn(req, res).catch((err) => {
     console.error(err);

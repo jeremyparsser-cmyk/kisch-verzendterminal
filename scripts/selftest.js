@@ -39,6 +39,9 @@ assert.strictEqual(s.addresses.find((a) => a.type === 'RECV').houseNo, '1');
 assert.strictEqual(cfg.profiles.find((p) => p.code === 'PNA3').serviceLevelTime, '3096');
 assert.strictEqual(cfg.exact.writeback, true, 'terugschrijven staat standaard aan');
 assert.strictEqual(cfg.carrierRule.single, cfg.defaultProfile);
+assert.strictEqual(cfg.profiles.find((p) => p.code === cfg.carrierRule.single).serviceLevelTime, '3096', 'zakelijk gaat met 3096');
+assert.strictEqual(cfg.profiles.find((p) => p.code === cfg.carrierRule.singleConsumer).serviceLevelTime, '3085', 'particulier gaat met 3085');
+assert.deepStrictEqual(cfg.carrierRule.consumerCustomers, ['9294']);
 // Omzetten van de BizBloqs-export naar Exact
 const bb = require('./bizbloqs-naar-exact');
 assert.strictEqual(bb.exactCode('A03-05-30-C', 'laatste'), 'A03-05-30C');

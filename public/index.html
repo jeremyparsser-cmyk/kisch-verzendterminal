@@ -153,8 +153,10 @@ function applyRule() {
   const special = kinds.find((k) => k && k !== 'doos');
   if (S.boxes.length === 1 && !special) {
     const country = ((S.delivery && S.delivery.receiver.country) || 'NL').toUpperCase();
-    S.profile = (rule.singleAbroad && rule.singleAbroad[country]) || rule.single;
-    S.reason = '1 pakket';
+    const consumer = (rule.consumerCustomers || []).includes(String((S.delivery && S.delivery.customerCode) || '').trim());
+    const abroad = rule.singleAbroad && rule.singleAbroad[country];
+    S.profile = abroad || (consumer ? rule.singleConsumer : rule.single);
+    S.reason = abroad ? '1 pakket' : (consumer ? '1 pakket, particuliere klant' : '1 pakket, zakelijke klant');
   } else {
     S.profile = rule.other;
     S.reason = special ? (special === 'pallet' ? 'pallet' : 'bundel') : `${S.boxes.length} colli`;

@@ -220,10 +220,13 @@ app.post('/api/ship', requireStation, wrap(async (req, res) => {
   try {
     booked = await nshift.book(req.station, shipment);
   } catch (err) {
-    store.appendLog({ ok: false, station: req.station.name, deliveryNumber: delivery.deliveryNumber, reference, profile: profile.code, error: err.message });
+    // Het volledige antwoord van nShift bewaren: daar staat de echte oorzaak in.
+    const detail = err.detail ? (typeof err.detail === 'string' ? err.detail : JSON.stringify(err.detail)).slice(0, 4000) : '';
+    store.appendLog({ ok: false, station: req.station.name, deliveryNumber: delivery.deliveryNumber, reference, profile: profile.code, error: err.message, detail });
     return res.status(422).json({
       error: err.message,
       source: 'nshift',
+      detail,
       addressProblem: /adres|address|postcode|zip|postal|city|plaats|street|straat/i.test(err.message),
       receiver,
       reference,

@@ -1,4 +1,5 @@
 // Snelle controle van de losse onderdelen. Draai met: npm test
+process.env.DATA_DIR = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'vt-test-'));
 const assert = require('assert');
 const { splitStreet, formatZip } = require('../lib/address');
 const { buildShipment } = require('../lib/nshift');
@@ -54,4 +55,16 @@ assert.strictEqual(conv.stock.find((x) => x.item === 'XYZ').quantity, 5, 'dubbel
 assert.strictEqual(conv.multi.length, 1);
 assert.deepStrictEqual(conv.notes.odd, ['1']);
 assert.strictEqual(conv.notes.clashes.length, 0);
+// nShift-accounts: versleuteld bewaren, terminal gaat voor op de omgeving
+const accounts = require('../lib/accounts');
+const lastig = 'P@$$w0rd#1 "x" ${{y}} é';
+assert.strictEqual(accounts.decrypt(accounts.encrypt(lastig)), lastig);
+const stationX = { id: '9', name: 'Test', nshiftUser: 'env@x.nl', nshiftPass: 'env' };
+assert.strictEqual(accounts.get(stationX).source, 'omgeving');
+accounts.save('9', ' a@b.nl ', lastig);
+assert.deepStrictEqual(accounts.get(stationX), { user: 'a@b.nl', pass: lastig, source: 'terminal' });
+assert.ok(!require('fs').readFileSync(require('path').join(process.env.DATA_DIR, 'nshift-accounts.json'), 'utf8').includes('w0rd'), 'wachtwoord staat niet leesbaar op schijf');
+assert.deepStrictEqual(accounts.summary(stationX), { id: '9', name: 'Test', user: 'a@b.nl', configured: true, source: 'terminal' });
+accounts.remove('9');
+assert.strictEqual(accounts.get({ id: '9', name: 'Test' }), null);
 console.log('Alles in orde.');

@@ -8,6 +8,7 @@ const mock = require('./lib/mock');
 const exact = cfg.mock ? mock.exact : require('./lib/exact');
 const nshift = cfg.mock ? mock.nshift : require('./lib/nshift');
 const { buildShipment } = require('./lib/nshift');
+const accounts = require('./lib/accounts');
 const pakbon = require('./lib/pakbon');
 
 const app = express();
@@ -84,11 +85,40 @@ app.get('/api/state', (req, res) => {
 app.get('/api/setup', requireStation, (req, res) => {
   const names = Object.keys(process.env).filter((k) => /^(NSHIFT|STATION|EXACT|SENDER|MOCK|DEFAULT_PROFILE)/.test(k)).sort();
   res.json({
-    stations: cfg.stations.map((s) => ({ id: s.id, name: s.name, code: Boolean(s.code), nshiftUser: Boolean(s.nshiftUser), nshiftPass: Boolean(s.nshiftPass) })),
+    stations: cfg.stations.map((s) => ({ id: s.id, name: s.name, code: Boolean(s.code), nshift: accounts.summary(s).source })),
     exact: { clientId: Boolean(cfg.exact.clientId), clientSecret: Boolean(cfg.exact.clientSecret), division: cfg.exact.division, connected: exact.isConnected(), writeback: cfg.exact.writeback },
     nshift: { baseUrl: cfg.nshift.baseUrl, account: cfg.nshift.account, print: cfg.nshift.print },
     variableNames: names,
   });
+});
+
+// ---------- nShift-account per pakstation ----------
+app.get('/api/nshift-accounts', requireStation, (req, res) => {
+  res.json({ environment: /accept/.test(cfg.nshift.baseUrl) ? 'acceptatie' : 'productie', stations: cfg.stations.map(accounts.summary) });
+});
+
+// Slaat het account op en probeert er meteen mee in te loggen bij nShift.
+app.post('/api/nshift-accounts', requireStation, async (req, res) => {
+  const b = req.body || {};
+  const station = cfg.stations.find((s) => s.id === String(b.station));
+  if (!station) return res.status(400).json({ error: 'Onbekend pakstation.' });
+  const user = String(b.user || '').trim();
+  const pass = String(b.pass || '');
+  if (!user || !pass) return res.status(400).json({ error: 'Vul gebruikersnaam en wachtwoord in.' });
+  if (cfg.mock) return res.json({ ok: true, tested: false, message: 'Testmodus: niets opgeslagen.' });
+  const before = accounts.get(station);
+  accounts.save(station.id, user, pass);
+  require('./lib/nshift').forget(station.id);
+  try {
+    await require('./lib/nshift').login(station);
+    res.json({ ok: true, tested: true, message: `Opgeslagen. Inloggen bij nShift (${/accept/.test(cfg.nshift.baseUrl) ? 'acceptatie' : 'productie'}) is gelukt.` });
+  } catch (err) {
+    // Niet bewaren wat niet werkt: zet het vorige account terug als dat uit de terminal kwam.
+    if (before && before.source === 'terminal') accounts.save(station.id, before.user, before.pass);
+    else accounts.remove(station.id);
+    require('./lib/nshift').forget(station.id);
+    res.status(422).json({ error: `Niet opgeslagen. ${err.message}` });
+  }
 });
 
 const wrap = (fn) => (req, res) =>

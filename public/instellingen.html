@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instellingen · Verzendterminal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F3F3EF; --card:#FFFFFF; --ink:#15171A; --muted:#5A5F66; --line:#D9DAD4; --field:#FAFAF8;
+  --blue:#1D4ED8; --green:#17663F; --green-soft:#E8F3EC; --red:#B42318; --red-soft:#FDF3F2;
+  --sans:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif; --mono:'IBM Plex Mono',ui-monospace,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 var(--sans);min-height:100vh}
+button,input{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #7AA2F7;outline-offset:2px}
+header{background:var(--ink);color:#fff;display:flex;align-items:center;gap:24px;padding:12px 24px}
+header b{font-size:19px;flex:1}
+header a{color:#C9CCD1;min-height:44px;display:inline-flex;align-items:center}
+main{max-width:720px;margin:0 auto;padding:28px 20px 60px;display:flex;flex-direction:column;gap:20px}
+h1{font-size:26px;margin:0;text-wrap:balance}
+p{margin:0;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px;display:flex;flex-direction:column;gap:14px}
+.card h2{font-size:18px;margin:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.tag{font:600 12px var(--mono);padding:3px 8px;border-radius:6px;background:var(--green-soft);color:var(--green)}
+.tag.none{background:var(--red-soft);color:var(--red)}
+form{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)}
+input{border:1px solid var(--line);background:var(--field);border-radius:8px;padding:12px;min-height:48px;font-size:16px;width:100%}
+form button{grid-column:1/-1;justify-self:start;background:var(--blue);color:#fff;border:0;border-radius:8px;padding:12px 20px;min-height:48px;font-weight:600;cursor:pointer}
+form button[disabled]{opacity:.6;cursor:progress}
+.msg{grid-column:1/-1;font-size:14px;min-height:20px}
+.msg.ok{color:var(--green)}
+.msg.err{color:var(--red)}
+@media (max-width:560px){form{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><b>Verzendterminal</b><a href="/">Terug naar het pakstation</a></header>
+<main>
+  <h1>nShift-account per pakstation</h1>
+  <p id="intro">Vul per pakstation de login van nShift Transsmart in. De terminal test de login meteen en bewaart het wachtwoord versleuteld. Het wachtwoord is daarna nergens meer in te zien.</p>
+  <div id="stations"></div>
+</main>
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+async function load() {
+  const res = await fetch('/api/nshift-accounts');
+  if (res.status === 401) {
+    $('#stations').innerHTML = '<div class="card"><p>Meld je eerst aan op een pakstation. <a href="/">Naar het aanmeldscherm</a></p></div>';
+    return;
+  }
+  const data = await res.json();
+  $('#intro').textContent += ` Deze terminal boekt nu in de ${data.environment}-omgeving van nShift, dus gebruik de login van die omgeving.`;
+  $('#stations').innerHTML = data.stations.map((s) => `
+    <section class="card" style="margin-bottom:20px">
+      <h2>${esc(s.name)} <span class="tag ${s.configured ? '' : 'none'}">${s.configured ? 'Ingesteld' : 'Nog niet ingesteld'}</span></h2>
+      <form data-station="${esc(s.id)}" autocomplete="off">
+        <label>Gebruikersnaam (e-mailadres)
+          <input name="user" type="email" value="${esc(s.user)}" autocomplete="off" required>
+        </label>
+        <label>Wachtwoord
+          <input name="pass" type="password" autocomplete="new-password" placeholder="${s.configured ? 'Laat staan of vul een nieuw in' : ''}" required>
+        </label>
+        <button type="submit">Opslaan en testen</button>
+        <div class="msg" role="status"></div>
+      </form>
+    </section>`).join('');
+  document.querySelectorAll('form').forEach((form) => {
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = $('button', form), msg = $('.msg', form), f = new FormData(form);
+      btn.disabled = true; btn.textContent = 'Bezig met testen…'; msg.className = 'msg'; msg.textContent = '';
+      try {
+        const r = await fetch('/api/nshift-accounts', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ station: form.dataset.station, user: f.get('user'), pass: f.get('pass') }),
+        });
+        const j = await r.json();
+        msg.className = 'msg ' + (r.ok ? 'ok' : 'err');
+        msg.textContent = r.ok ? j.message : j.error;
+        if (r.ok) { form.pass.value = ''; $('.tag', form.parentElement).className = 'tag'; $('.tag', form.parentElement).textContent = 'Ingesteld'; }
+      } catch (err) {
+        msg.className = 'msg err'; msg.textContent = 'De terminal is niet bereikbaar. Probeer het opnieuw.';
+      }
+      btn.disabled = false; btn.textContent = 'Opslaan en testen';
+    };
+  });
+}
+load();
+</script>
+</body>
+</html>

@@ -97,3 +97,11 @@ public/index.html    het scherm
 scripts/test-nshift.js   losse test van de nShift-koppeling
 scripts/selftest.js      controle van de losse onderdelen (npm test)
 ```
+
+## Droogloop
+
+Met `EXACT_WRITEBACK=0` leest de terminal wel uit Exact maar schrijft niets terug. Het scherm toont dan een balk "Droogloop". Bedoeld voor de eerste keren op de echte administratie, zolang er nog tegen nShift acceptatie wordt geboekt.
+
+## Locaties van BizBloqs naar Exact
+
+`node scripts/bizbloqs-naar-exact.js export.csv [uitvoermap] [--variant=laatste|geen]` zet de Stock List-export uit BizBloqs om naar drie importbestanden voor Exact (opslaglocaties, artikelen per locatie, voorraad per locatie) en een `controle.txt` met alles wat nog nagekeken moet worden. Exact staat maximaal 10 tekens toe voor een locatiecode; de magazijncodes zijn er 11. `laatste` maakt van `A03-05-30-C` de code `A03-05-30C`, `geen` maakt er `A030530C` van. De volledige code komt in de omschrijving.

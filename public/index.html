@@ -232,6 +232,7 @@ function viewMain(message = '') {
   const d = S.delivery;
   const st = S.state;
   const banners = [];
+  if (st.dryRun) banners.push('<div class="banner"><b>Droogloop.</b> Leveringen komen uit Exact, maar er wordt niets teruggeschreven. Een levering blijft dus op "niet verzonden" staan.</div>');
   if (st.mock) banners.push('<div class="banner"><b>Testmodus.</b> Dit zijn voorbeeldleveringen. Er gaat niets naar Exact of nShift. Probeer 90001 tot en met 90004.</div>');
   if (!st.exactConnected) banners.push('<div class="banner"><b>Exact is nog niet gekoppeld.</b> <a href="/exact/koppelen">Koppel Exact</a> om leveringen op te halen.</div>');
   if (!st.senderComplete) banners.push('<div class="banner"><b>Het afzenderadres is niet compleet.</b> Vul huisnummer en postcode in bij de instellingen voordat je boekt.</div>');

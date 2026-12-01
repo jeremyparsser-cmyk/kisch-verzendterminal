@@ -30,4 +30,23 @@ assert.strictEqual(s.numberOfPackages, 2);
 assert.strictEqual(s.measurements.weight, 3.5);
 assert.deepStrictEqual(s.packages.map((p) => p.lineNo), [1, 2]);
 assert.strictEqual(s.addresses.find((a) => a.type === 'RECV').houseNo, '1');
+assert.strictEqual(cfg.profiles.find((p) => p.code === 'PNA3').serviceLevelTime, '3096');
+assert.strictEqual(cfg.exact.writeback, true, 'terugschrijven staat standaard aan');
+assert.strictEqual(cfg.carrierRule.single, cfg.defaultProfile);
+// Omzetten van de BizBloqs-export naar Exact
+const bb = require('./bizbloqs-naar-exact');
+assert.strictEqual(bb.exactCode('A03-05-30-C', 'laatste'), 'A03-05-30C');
+assert.strictEqual(bb.exactCode('A03-05-30-C', 'geen'), 'A030530C');
+assert.strictEqual(bb.exactCode('ONTVANGST1', 'geen'), 'ONTVANGST1', 'codes die al passen blijven gelijk');
+assert.strictEqual(bb.parseQuantity('12').value, 12);
+assert.strictEqual(bb.parseQuantity('2,5').value, 2.5);
+assert.ok(bb.parseQuantity('1.250').note, 'twijfelgeval wordt gemeld');
+const sample = 'Item;Item Description;Location;Serial Number;Quantity;Unit\r\n'
+  + 'ABC-1;"Lade; links";A03-05-30-C;;4;S\r\nABC-1;Lade;P01-02-20-B;;6;S\r\nXYZ;Knop;1;;3;S\r\nXYZ;Knop;1;;2;S\r\n';
+const conv = bb.convert(bb.parseCsv(sample));
+assert.deepStrictEqual(conv.locations.map((l) => l.code), ['1', 'A03-05-30C', 'P01-02-20B']);
+assert.strictEqual(conv.stock.find((x) => x.item === 'XYZ').quantity, 5, 'dubbele regels worden opgeteld');
+assert.strictEqual(conv.multi.length, 1);
+assert.deepStrictEqual(conv.notes.odd, ['1']);
+assert.strictEqual(conv.notes.clashes.length, 0);
 console.log('Alles in orde.');

@@ -74,6 +74,7 @@ app.get('/api/state', (req, res) => {
     packageTypes: cfg.packageTypes.map(({ code, label, kind }) => ({ code, label, kind })),
     carrierRule: cfg.carrierRule,
     exactConnected: exact.isConnected(),
+    dryRun: !cfg.mock && !cfg.exact.writeback,
     senderComplete: cfg.mock || senderComplete,
     shippedToday: store.todayLog().filter((e) => e.ok).length,
   });
@@ -111,6 +112,15 @@ function suggestProfile(delivery) {
 
 // ---------- boeken en printen ----------
 
+// Schrijft het trackingnummer naar de levering in Exact. In een droogloop
+// (EXACT_WRITEBACK=0) gebeurt er niets en geeft de functie false terug.
+async function writeBack(deliveryId, value) {
+  if (!cfg.exact.writeback) return false;
+  await exact.writeTracking(deliveryId, value);
+  return true;
+}
+const DRY = 'Droogloop: niets teruggeschreven naar Exact';
+
 app.post('/api/ship', requireStation, wrap(async (req, res) => {
   const t0 = Date.now();
   const steps = [];
@@ -130,8 +140,7 @@ app.post('/api/ship', requireStation, wrap(async (req, res) => {
 
   // Afhalen: niets boeken, alleen afmelden en de pakbon printen.
   if (!profile.carrier) {
-    await exact.writeTracking(delivery.id, 'AFGEHAALD');
-    step('Afgemeld als afgehaald in Exact');
+    step((await writeBack(delivery.id, 'AFGEHAALD')) ? 'Afgemeld als afgehaald in Exact' : DRY);
     store.appendLog({ ok: true, station: req.station.name, deliveryNumber: delivery.deliveryNumber, profile: profile.code, tracking: 'AFGEHAALD', customer: delivery.customerName });
     return res.json({ ok: true, pickup: true, steps, deliveryNumber: delivery.deliveryNumber, customer: delivery.customerName });
   }
@@ -189,11 +198,10 @@ app.post('/api/ship', requireStation, wrap(async (req, res) => {
   // dat melden we duidelijk, zodat het nummer niet verloren gaat.
   let exactWarning = '';
   try {
-    await exact.writeTracking(delivery.id, tracking || reference);
-    step('Trackingnummer teruggeschreven naar Exact');
+    step((await writeBack(delivery.id, tracking || reference)) ? 'Trackingnummer teruggeschreven naar Exact' : DRY);
   } catch (err) {
     try {
-      await exact.writeTracking(delivery.id, booked.trackingNumbers[0] || reference);
+      await writeBack(delivery.id, booked.trackingNumbers[0] || reference);
       step('Trackingnummer teruggeschreven naar Exact');
     } catch (err2) {
       exactWarning = `Geboekt, maar het trackingnummer kon niet naar Exact: ${err2.message}`;

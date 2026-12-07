@@ -233,7 +233,7 @@ async function ship(req, res) {
   // Afhalen: niets boeken, alleen afmelden en de pakbon printen.
   if (!profile.carrier) {
     step((await writeBack(delivery.id, 'AFGEHAALD')) ? 'Afgemeld als afgehaald in Exact' : DRY);
-    log({ ok: true, station: req.station.name, deliveryNumber: delivery.deliveryNumber, profile: profile.code, tracking: 'AFGEHAALD', customer: delivery.customerName });
+    log({ ok: true, station: req.station.name, deliveryNumber: delivery.deliveryNumber, salesOrderNumber: delivery.salesOrderNumber, profile: profile.code, tracking: 'AFGEHAALD', customer: delivery.customerName });
     return res.json({ ok: true, pickup: true, steps, deliveryNumber: delivery.deliveryNumber, customer: delivery.customerName });
   }
 
@@ -273,7 +273,7 @@ async function ship(req, res) {
   } catch (err) {
     // Het volledige antwoord van nShift bewaren: daar staat de echte oorzaak in.
     const detail = err.detail ? (typeof err.detail === 'string' ? err.detail : JSON.stringify(err.detail)).slice(0, 4000) : '';
-    log({ ok: false, station: req.station.name, deliveryNumber: delivery.deliveryNumber, reference, profile: profile.code, error: err.message, detail });
+    log({ ok: false, station: req.station.name, deliveryNumber: delivery.deliveryNumber, salesOrderNumber: delivery.salesOrderNumber, reference, profile: profile.code, customer: delivery.customerName, error: err.message, detail });
     return res.status(422).json({
       error: err.message,
       source: 'nshift',
@@ -305,7 +305,7 @@ async function ship(req, res) {
 
   log({
     ok: true, station: req.station.name, deliveryNumber: delivery.deliveryNumber, salesOrderNumber: delivery.salesOrderNumber,
-    reference, profile: profile.code, tracking, packages: packages.length,
+    reference, profile: profile.code, tracking, trackingUrl: booked.trackingUrl || '', packages: packages.length,
     weight: totalWeight, customer: delivery.customerName, exactWarning,
   });
 
@@ -325,6 +325,31 @@ app.post('/api/reprint', requireStation, wrap(async (req, res) => {
 }));
 
 app.get('/api/log', requireStation, (req, res) => res.json(store.todayLog().reverse()));
+
+// Zoeken in het hele verzendlog: op levernummer, ordernummer, referentie, trackingnummer of klantnaam.
+// Zonder zoekterm: de laatste regels. Nieuwste eerst, ook mislukte pogingen.
+app.get('/api/history', requireStation, (req, res) => {
+  const q = String(req.query.q || '').trim().toLowerCase().slice(0, 60);
+  const label = (code) => {
+    const p = cfg.profiles.find((x) => x.code === code);
+    return p ? (p.carrier ? `${p.group} ${p.label}` : p.group) : code || '';
+  };
+  const rows = store
+    .readLog()
+    .filter((e) => !q || [e.deliveryNumber, e.salesOrderNumber, e.reference, e.tracking, e.customer].some((v) => String(v ?? '').toLowerCase().includes(q)))
+    .reverse();
+  res.json({
+    total: rows.length,
+    rows: rows.slice(0, 100).map((e) => ({
+      at: e.at, ok: Boolean(e.ok), station: e.station || '', deliveryNumber: e.deliveryNumber, salesOrderNumber: e.salesOrderNumber || null,
+      reference: e.reference || '', service: label(e.profile), pickup: e.tracking === 'AFGEHAALD', tracking: e.tracking || '',
+      trackingUrl: /^https:\/\//.test(e.trackingUrl || '') ? e.trackingUrl : '',
+      packages: e.packages || null, weight: e.weight || null, customer: e.customer || '', error: e.ok ? '' : e.error || '',
+      // Herdrukken kan alleen voor boekingen in de administratie en nShift-omgeving van nu.
+      current: e.division !== undefined && String(e.division) === String(scope.division) && e.env === scope.env,
+    })),
+  });
+});
 
 // ---------- pakbon ----------
 app.get('/pakbon/:number', requireStation, wrap(async (req, res) => {

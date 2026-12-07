@@ -76,6 +76,10 @@ Start Chrome op het pakstation met `--kiosk-printing`. De pakbon gaat dan zonder
 
 Alles staat in `data/verzendlog.jsonl`, ook mislukte pogingen.
 
+## Terugzoeken en herdrukken
+
+**Verzonden** rechtsboven (`/verzonden.html`) zoekt in het hele verzendlog op levernummer, ordernummer, referentie, trackingnummer of klantnaam. Zonder zoekterm staan de laatste 100 regels er, nieuwste eerst, ook mislukte pogingen. Per regel kun je het label en de pakbon herdrukken. Regels met het label `proef` zijn geboekt in een andere administratie of nShift-omgeving dan de terminal nu gebruikt; die kun je niet herdrukken.
+
 ## Beveiliging tegen dubbel boeken en raden van de code
 
 - **Dubbel boeken**: de terminal weigert een levering die in Exact al een trackingnummer heeft, en ook een levering die volgens het eigen verzendlog al geboekt is. Dat tweede vangt de droogloop op (er wordt dan niets teruggeschreven) en de keren dat terugschrijven mislukt. Alleen boekingen in dezelfde Exact-administratie en dezelfde nShift-omgeving tellen, dus een proef in de demo of in acceptatie houdt later geen echte levering tegen. De inpakker kan bewust kiezen voor **Toch opnieuw boeken**.

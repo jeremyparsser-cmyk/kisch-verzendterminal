@@ -125,6 +125,7 @@ select,input.f{width:100%;height:48px;border:1px solid var(--line);border-radius
   <div class="status">
     <span id="exactDot"><span class="dot"></span>Exact</span>
     <span>Vandaag verzonden: <b id="today">0</b></span>
+    <a class="linkbtn" id="historyLink" href="/verzonden.html" hidden>Verzonden</a>
     <a class="linkbtn" id="settingsLink" href="/instellingen.html" hidden>Instellingen</a>
     <button class="linkbtn" id="logout" hidden>Afmelden</button>
   </div>
@@ -186,6 +187,7 @@ async function boot() {
   $('#stationName').textContent = st.station ? st.station.name : '';
   $('#logout').hidden = !(st.loginNeeded && st.station);
   $('#settingsLink').hidden = !st.station;
+  $('#historyLink').hidden = !st.station;
   $('#exactDot').innerHTML = `<span class="dot ${st.exactConnected ? '' : 'off'}"></span>Exact ${st.exactConnected ? '' : 'niet gekoppeld'}`;
   if (st.loginNeeded && !st.station) return viewLogin();
   S.profile = st.defaultProfile;

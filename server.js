@@ -10,6 +10,16 @@ const nshift = cfg.mock ? mock.nshift : require('./lib/nshift');
 const { buildShipment } = require('./lib/nshift');
 const accounts = require('./lib/accounts');
 const pakbon = require('./lib/pakbon');
+const throttle = require('./lib/throttle').create();
+setInterval(() => throttle.sweep(), 10 * 60 * 1000).unref();
+
+// Waar boekt deze terminal? Samen met de Exact-administratie bepaalt dit welke eerdere
+// boekingen meetellen bij de controle op dubbel boeken.
+const environment = cfg.mock ? 'test' : /accept/.test(cfg.nshift.baseUrl) ? 'acceptatie' : 'productie';
+const scope = { division: cfg.exact.division, env: environment };
+const log = (entry) => store.appendLog({ ...scope, ...entry });
+const when = (iso) =>
+  new Date(iso).toLocaleString('nl-NL', { timeZone: 'Europe/Amsterdam', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
 const app = express();
 app.use(express.json({ limit: '200kb' }));
@@ -45,11 +55,24 @@ function requireStation(req, res, next) {
 }
 
 app.post('/api/login', (req, res) => {
-  const st = cfg.stations.find((s) => s.id === String(req.body.station));
-  const ok =
-    st && st.code && String(req.body.code || '').length === st.code.length &&
-    crypto.timingSafeEqual(Buffer.from(String(req.body.code)), Buffer.from(st.code));
-  if (!ok) return res.status(401).json({ error: 'Code klopt niet.' });
+  const body = req.body || {};
+  const st = cfg.stations.find((s) => s.id === String(body.station));
+  const stationId = st ? st.id : '';
+  // Eerst de rem: wie op slot staat krijgt geen antwoord op de vraag of de code klopt.
+  const wait = throttle.waitMs(req.ip, stationId);
+  if (wait) {
+    const min = Math.ceil(wait / 60000);
+    return res.status(429).json({ error: `Te veel foute codes. Probeer het over ${min} ${min === 1 ? 'minuut' : 'minuten'} opnieuw.` });
+  }
+  const code = Buffer.from(String(body.code || ''));
+  const want = Buffer.from(st ? st.code : '');
+  const ok = Boolean(st && st.code) && code.length === want.length && crypto.timingSafeEqual(code, want);
+  if (!ok) {
+    const locked = throttle.fail(req.ip, stationId);
+    if (locked) console.warn(`Aanmelden op slot (${locked === 'ip' ? 'adres' : 'pakstation'}) na foute codes: pakstation ${stationId || 'onbekend'}, adres ${req.ip}`);
+    return res.status(401).json({ error: 'Code klopt niet.' });
+  }
+  throttle.success(req.ip);
   const secure = req.secure ? '; Secure' : '';
   res.setHeader('Set-Cookie', `st=${st.id}.${sign(st.id)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000${secure}`);
   res.json({ ok: true });
@@ -66,7 +89,7 @@ app.get('/api/state', (req, res) => {
   const senderComplete = Boolean(cfg.sender.houseNo && cfg.sender.zipCode);
   res.json({
     mock: cfg.mock,
-    environment: cfg.mock ? 'test' : /accept/.test(cfg.nshift.baseUrl) ? 'acceptatie' : 'productie',
+    environment,
     loginNeeded,
     station: st ? { id: st.id, name: st.name } : null,
     stations: cfg.stations.map((s) => ({ id: s.id, name: s.name })),
@@ -137,8 +160,12 @@ app.get('/api/find', requireStation, wrap(async (req, res) => {
   // Bij meerdere leveringen op één order: neem de nieuwste die nog niet verzonden is.
   const target = found.find((d) => !d.trackingNumber) || found[0];
   const detail = await exact.deliveryDetail(target);
+  const before = store.bookedBefore(target.deliveryNumber, scope);
   res.json({
     delivery: detail,
+    // Staat de boeking wel in het eigen log maar niet in Exact (droogloop, of terugschrijven
+    // mislukt), dan weet het scherm het hierdoor toch.
+    bookedBefore: before ? { at: before.at, text: alreadyText(before) } : null,
     suggestedProfile: suggestProfile(detail),
     others: found.filter((d) => d.id !== target.id).map((d) => d.deliveryNumber),
   });
@@ -153,6 +180,15 @@ function suggestProfile(delivery) {
 
 // ---------- boeken en printen ----------
 
+function alreadyText(e) {
+  if (e.tracking === 'AFGEHAALD') return `Deze levering is op ${when(e.at)} al afgemeld als afgehaald.`;
+  return `Deze levering is op ${when(e.at)} al geboekt (${e.tracking || e.reference}).`;
+}
+
+// Leveringen waarvoor op dit moment een boeking loopt. Voorkomt dat twee pakstations,
+// of een dubbele druk op de knop, dezelfde levering tegelijk boeken.
+const inFlight = new Set();
+
 // Schrijft het trackingnummer naar de levering in Exact. In een droogloop
 // (EXACT_WRITEBACK=0) gebeurt er niets en geeft de functie false terug.
 async function writeBack(deliveryId, value) {
@@ -163,6 +199,17 @@ async function writeBack(deliveryId, value) {
 const DRY = 'Droogloop: niets teruggeschreven naar Exact';
 
 app.post('/api/ship', requireStation, wrap(async (req, res) => {
+  const key = String((req.body || {}).deliveryNumber ?? '');
+  if (inFlight.has(key)) return res.status(409).json({ error: 'Deze levering wordt op dit moment al geboekt. Wacht even en kijk dan opnieuw.' });
+  inFlight.add(key);
+  try {
+    await ship(req, res);
+  } finally {
+    inFlight.delete(key);
+  }
+}));
+
+async function ship(req, res) {
   const t0 = Date.now();
   const steps = [];
   const step = (text) => steps.push({ text, ms: Date.now() - t0 });
@@ -174,6 +221,10 @@ app.post('/api/ship', requireStation, wrap(async (req, res) => {
   if (head.trackingNumber && !b.force) {
     return res.status(409).json({ error: `Deze levering is al verzonden (${head.trackingNumber}).`, alreadyShipped: true });
   }
+  // Exact weet niet altijd dat er geboekt is: in een droogloop wordt niets teruggeschreven,
+  // en terugschrijven kan mislukken. Daarom ook het eigen verzendlog nakijken.
+  const before = store.bookedBefore(head.deliveryNumber, scope);
+  if (before && !b.force) return res.status(409).json({ error: alreadyText(before), alreadyShipped: true });
   const delivery = await exact.deliveryDetail(head);
 
   const profile = cfg.profiles.find((p) => p.code === b.profile);
@@ -182,7 +233,7 @@ app.post('/api/ship', requireStation, wrap(async (req, res) => {
   // Afhalen: niets boeken, alleen afmelden en de pakbon printen.
   if (!profile.carrier) {
     step((await writeBack(delivery.id, 'AFGEHAALD')) ? 'Afgemeld als afgehaald in Exact' : DRY);
-    store.appendLog({ ok: true, station: req.station.name, deliveryNumber: delivery.deliveryNumber, profile: profile.code, tracking: 'AFGEHAALD', customer: delivery.customerName });
+    log({ ok: true, station: req.station.name, deliveryNumber: delivery.deliveryNumber, profile: profile.code, tracking: 'AFGEHAALD', customer: delivery.customerName });
     return res.json({ ok: true, pickup: true, steps, deliveryNumber: delivery.deliveryNumber, customer: delivery.customerName });
   }
 
@@ -222,7 +273,7 @@ app.post('/api/ship', requireStation, wrap(async (req, res) => {
   } catch (err) {
     // Het volledige antwoord van nShift bewaren: daar staat de echte oorzaak in.
     const detail = err.detail ? (typeof err.detail === 'string' ? err.detail : JSON.stringify(err.detail)).slice(0, 4000) : '';
-    store.appendLog({ ok: false, station: req.station.name, deliveryNumber: delivery.deliveryNumber, reference, profile: profile.code, error: err.message, detail });
+    log({ ok: false, station: req.station.name, deliveryNumber: delivery.deliveryNumber, reference, profile: profile.code, error: err.message, detail });
     return res.status(422).json({
       error: err.message,
       source: 'nshift',
@@ -252,7 +303,7 @@ app.post('/api/ship', requireStation, wrap(async (req, res) => {
     }
   }
 
-  store.appendLog({
+  log({
     ok: true, station: req.station.name, deliveryNumber: delivery.deliveryNumber, salesOrderNumber: delivery.salesOrderNumber,
     reference, profile: profile.code, tracking, packages: packages.length,
     weight: totalWeight, customer: delivery.customerName, exactWarning,
@@ -266,7 +317,7 @@ app.post('/api/ship', requireStation, wrap(async (req, res) => {
     packages: packages.length, weight: totalWeight,
     shippedToday: store.todayLog().filter((e) => e.ok).length,
   });
-}));
+}
 
 app.post('/api/reprint', requireStation, wrap(async (req, res) => {
   await nshift.reprint(req.station, String(req.body.reference || ''));

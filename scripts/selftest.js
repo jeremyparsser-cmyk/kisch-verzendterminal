@@ -76,4 +76,47 @@ assert.ok(!require('fs').readFileSync(require('path').join(process.env.DATA_DIR,
 assert.deepStrictEqual(accounts.summary(stationX), { id: '9', name: 'Test', user: 'a@b.nl', configured: true, source: 'terminal' });
 accounts.remove('9');
 assert.strictEqual(accounts.get({ id: '9', name: 'Test' }), null);
+// Rem op de aanmeldcode: per adres en per pakstation
+{
+  let t = 0;
+  const MIN = 60 * 1000;
+  const th = require('../lib/throttle').create(undefined, () => t);
+  for (let i = 0; i < 4; i++) assert.strictEqual(th.fail('1.1.1.1', '1'), '');
+  assert.strictEqual(th.waitMs('1.1.1.1', '1'), 0, 'vier foute codes: nog niet op slot');
+  assert.strictEqual(th.fail('1.1.1.1', '1'), 'ip', 'vijfde foute code zet het adres op slot');
+  assert.strictEqual(th.waitMs('1.1.1.1', '1'), 15 * MIN);
+  assert.strictEqual(th.waitMs('1.1.1.1', '2'), 15 * MIN, 'het adres staat op slot voor elk pakstation');
+  assert.strictEqual(th.waitMs('2.2.2.2', '1'), 0, 'een ander adres mag nog');
+  // Steeds een ander adres: na 10 foute codes gaat het pakstation zelf op slot.
+  for (let i = 0; i < 4; i++) assert.strictEqual(th.fail(`9.9.9.${i}`, '1'), '');
+  assert.strictEqual(th.fail('9.9.9.99', '1'), 'station', 'tiende foute code zet het pakstation op slot');
+  assert.strictEqual(th.waitMs('3.3.3.3', '1'), 60 * MIN);
+  assert.strictEqual(th.waitMs('3.3.3.3', '2'), 0, 'het andere pakstation blijft open');
+  t += 61 * MIN;
+  assert.strictEqual(th.waitMs('1.1.1.1', '1'), 0, 'na de wachttijd mag het weer');
+  // Een goede code wist de teller van het adres, niet die van het pakstation.
+  for (let i = 0; i < 4; i++) th.fail('4.4.4.4', '2');
+  th.success('4.4.4.4');
+  for (let i = 0; i < 4; i++) assert.strictEqual(th.fail('4.4.4.4', '2'), '');
+  assert.strictEqual(th.waitMs('4.4.4.4', '2'), 0);
+  assert.strictEqual(th.fail('5.5.5.5', '2'), '');
+  assert.strictEqual(th.fail('6.6.6.6', '2'), 'station', 'de teller van het pakstation liep door');
+  t += 3 * 60 * MIN;
+  th.sweep();
+  assert.strictEqual(th.size(), 0, 'oude tellers worden opgeruimd');
+}
+// Dubbel boeken: het eigen log telt, maar alleen binnen dezelfde administratie en omgeving
+{
+  const store = require('../lib/store');
+  const demo = { division: '2045914', env: 'acceptatie' };
+  store.appendLog({ ok: true, deliveryNumber: 34, tracking: '3SOUD' }); // regel van vóór de controle
+  assert.strictEqual(store.bookedBefore(34, demo), null, 'oude regels zonder administratie tellen niet');
+  store.appendLog({ ...demo, ok: false, deliveryNumber: 35, reference: 'GL35', error: 'fout' });
+  assert.strictEqual(store.bookedBefore(35, demo), null, 'een mislukte poging telt niet');
+  store.appendLog({ ...demo, ok: true, deliveryNumber: 35, reference: 'GL35-2', tracking: '3STEST1' });
+  assert.strictEqual(store.bookedBefore('35', demo).tracking, '3STEST1');
+  assert.strictEqual(store.bookedBefore(35, { division: '2168304', env: 'acceptatie' }), null, 'andere administratie');
+  assert.strictEqual(store.bookedBefore(35, { division: '2045914', env: 'productie' }), null, 'andere nShift-omgeving');
+  assert.strictEqual(store.attempts(35), 2, 'de referentie telt alle pogingen');
+}
 console.log('Alles in orde.');

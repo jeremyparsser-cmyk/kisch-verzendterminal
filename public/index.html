@@ -140,7 +140,7 @@ const kg = (n) => n.toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumF
 const qty = (n) => Number(n).toLocaleString('nl-NL');
 const app = $('#app');
 
-let S = { state: null, delivery: null, profile: null, boxes: [], open: [], busy: false, lastScan: '', manual: false, exactProfile: null, reason: '' };
+let S = { state: null, delivery: null, profile: null, boxes: [], open: [], busy: false, lastScan: '', manual: false, exactProfile: null, reason: '', booked: null, already: '' };
 
 // Huisregel voor de vervoerder. Eén doos: PostNL. Twee of meer colli, een pallet
 // of een bundel: Parts Express. Een leveringswijze uit Exact of een keuze van de
@@ -285,7 +285,8 @@ function orderHtml(d) {
         </div>
         <div class="pill ${complete ? '' : 'warn'}">${complete ? ICON.check + 'Volledig gepickt' : 'Deellevering'}</div>
       </div>
-      ${d.trackingNumber ? `<div class="banner" style="margin-top:16px"><b>Let op:</b> deze levering is al verzonden (${esc(d.trackingNumber)}).</div>` : ''}
+      ${d.trackingNumber ? `<div class="banner" style="margin-top:16px"><b>Let op:</b> deze levering is al verzonden (${esc(d.trackingNumber)}).</div>`
+        : S.booked ? `<div class="banner" style="margin-top:16px"><b>Let op:</b> ${esc(S.booked.text)} In Exact staat nog geen trackingnummer.</div>` : ''}
       <div class="two">
         <div><div class="sub">Afleveradres</div><div style="margin-top:4px;line-height:1.45">${esc(r.name)}<br>${esc(r.street)} ${esc(r.houseNo)}<br>${esc(r.zipCode)} ${esc(r.city)}, ${esc(r.country)}</div></div>
         <div><div class="sub">Opmerking</div><div style="margin-top:4px;line-height:1.45">${esc(d.remarks) || '<span class="muted">Geen</span>'}</div></div>
@@ -331,6 +332,7 @@ function shipHtml(d) {
         <div><span class="muted">Pakbon</span><span>1 × A4</span></div>
         <div><span class="muted">Totaalgewicht</span><span class="mono" style="font-weight:600" id="totalW">${kg(totalW)}</span></div>
       </div>`}
+      ${S.already ? `<div class="banner" role="alert"><b>Niet geboekt.</b> ${esc(S.already)} Nog een keer boeken geeft een tweede zending bij de vervoerder.<div style="margin-top:10px"><button type="button" class="secondary" id="force" style="min-height:48px">Toch opnieuw boeken</button></div></div>` : ''}
       <div class="msg" id="shipMsg" role="alert"></div>
       <button type="button" class="primary" id="go" ${S.busy ? 'disabled' : ''}>${ICON.print}${S.busy ? 'Bezig…' : pickup ? 'Afmelden &amp; pakbon' : 'Boek &amp; print'}<kbd>F9</kbd></button>
     </div>`;
@@ -354,6 +356,7 @@ function bindShip() {
     el.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); const n = app.querySelector(`[data-weight="${Number(el.dataset.weight) + 1}"]`); n ? n.focus() : $('#go').focus(); } };
   });
   $('#go').onclick = () => ship();
+  if ($('#force')) $('#force').onclick = () => ship(S.overrides || undefined, true);
   if (!S.busy) focusWeight(0);
 }
 const focusWeight = (i) => { const el = app.querySelector(`[data-weight="${i}"]`); if (el) { el.focus(); el.select(); } else { const go = $('#go'); if (go) go.focus(); } };
@@ -367,6 +370,7 @@ async function find(q, type = '') {
     S.delivery = r.delivery;
     S.boxes = [{ type: 'M', weight: '' }];
     S.manual = false; S.exactProfile = r.suggestedProfile ? r.suggestedProfile.code : null;
+    S.booked = r.bookedBefore || null; S.already = '';
     applyRule();
     S.overrides = null;
     viewMain();
@@ -376,8 +380,9 @@ async function find(q, type = '') {
   }
 }
 
-async function ship(overrides) {
+async function ship(overrides, force) {
   if (S.busy || !S.delivery) return;
+  S.overrides = overrides || null;
   const pickup = profile().group === 'Afhalen';
   if (!pickup) {
     const bad = S.boxes.findIndex((b) => !(parseFloat(String(b.weight).replace(',', '.')) > 0));
@@ -385,14 +390,16 @@ async function ship(overrides) {
   }
   S.busy = true; if ($('#go')) { $('#go').disabled = true; }
   try {
-    const r = await api('/api/ship', { deliveryNumber: S.delivery.deliveryNumber, profile: S.profile, packages: S.boxes, receiver: overrides || undefined });
-    S.busy = false;
+    const r = await api('/api/ship', { deliveryNumber: S.delivery.deliveryNumber, profile: S.profile, packages: S.boxes, receiver: overrides || undefined, force: force || undefined });
+    S.busy = false; S.already = '';
     $('#today').textContent = r.shippedToday ?? $('#today').textContent;
     viewDone(r);
     printPakbon(S.delivery.deliveryNumber);
     loadOpen();
   } catch (err) {
     S.busy = false;
+    // Al geboekt: laat de levering staan en bied aan om bewust opnieuw te boeken.
+    if (err.status === 409 && err.data && err.data.alreadyShipped) { S.already = err.message; viewMain(); return; }
     if (err.status === 409 || err.status === 404 || err.status === 401) { viewMain(err.message); return; }
     viewError(err);
   }

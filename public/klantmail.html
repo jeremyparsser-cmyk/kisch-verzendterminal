@@ -54,7 +54,7 @@ input[type=checkbox]{width:20px;height:20px}
 .seg{display:flex;flex-wrap:wrap;gap:8px}
 .seg button{min-height:40px;border-radius:8px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:14px;padding:0 12px}
 .seg button[aria-pressed="true"]{border:2px solid var(--blue);background:#EEF3FD;color:var(--blue)}
-iframe{width:100%;height:760px;border:1px solid var(--line);border-radius:8px;background:#F3F3EF}
+iframe{width:100%;height:860px;border:1px solid var(--line);border-radius:8px;background:#F3F3EF}
 iframe.phone{width:390px;max-width:100%;align-self:center}
 pre{margin:0;white-space:pre-wrap;font:500 14px/1.5 var(--mono);border:1px solid var(--line);border-radius:8px;padding:16px;background:var(--field);max-height:760px;overflow:auto}
 </style>
@@ -69,6 +69,9 @@ pre{margin:0;white-space:pre-wrap;font:500 14px/1.5 var(--mono);border:1px solid
       <div class="h2">Sjabloon</div>
       <label>Onderwerp
         <input type="text" name="subject" required>
+      </label>
+      <label>Kop in het gekleurde vlak
+        <input type="text" name="heading">
       </label>
       <label>Tekst boven de knop
         <textarea name="intro" rows="6"></textarea>
@@ -88,12 +91,16 @@ pre{margin:0;white-space:pre-wrap;font:500 14px/1.5 var(--mono);border:1px solid
         <label>Kleur
           <input type="color" name="accent">
         </label>
+        <label>Knop
+          <input type="color" name="buttonColor">
+        </label>
         <label>Logo (adres van een PNG- of JPG-bestand)
           <input type="url" name="logoUrl" placeholder="https://…">
-          <span class="hint">Leeg: de bedrijfsnaam als tekst. SVG werkt niet in de meeste mailprogramma's.</span>
+          <span class="hint">Leeg: het Kisch-logo dat in de terminal zit. SVG werkt niet in de meeste mailprogramma's.</span>
         </label>
       </div>
-      <label class="inline"><input type="checkbox" name="showLines"> Artikelen van de zending in de mail zetten</label>
+      <label class="inline"><input type="checkbox" name="attachPakbon"> Pakbon als pdf meesturen, zodat de klant hem kan afdrukken</label>
+      <label class="inline"><input type="checkbox" name="showLines"> Artikelen van de zending ook in de mail zelf zetten</label>
       <div class="row">
         <button class="primary" type="submit" id="save">Opslaan</button>
         <button class="secondary" type="button" id="reset">Standaardtekst terugzetten</button>
@@ -127,6 +134,7 @@ pre{margin:0;white-space:pre-wrap;font:500 14px/1.5 var(--mono);border:1px solid
         <dt>Van</dt><dd id="from"></dd>
         <dt>Aan</dt><dd id="to"></dd>
         <dt>Onderwerp</dt><dd id="subject"></dd>
+        <dt>Bijlage</dt><dd id="attachment"></dd>
       </dl>
       <div class="hint" id="previewMsg" role="status"></div>
       <iframe id="frame" title="Voorbeeld van de mail" sandbox=""></iframe>
@@ -140,12 +148,14 @@ const form = $('#form');
 let defaults = {}, info = {}, lastField = null, view = 'desktop', seq = 0, timer;
 
 const read = () => ({
-  subject: form.subject.value, intro: form.intro.value, partial: form.partial.value, closing: form.closing.value,
-  accent: form.accent.value, logoUrl: form.logoUrl.value, showLines: form.showLines.checked,
+  subject: form.subject.value, heading: form.heading.value, intro: form.intro.value, partial: form.partial.value, closing: form.closing.value,
+  accent: form.accent.value, buttonColor: form.buttonColor.value, logoUrl: form.logoUrl.value,
+  showLines: form.showLines.checked, attachPakbon: form.attachPakbon.checked,
 });
 function fillForm(t) {
-  for (const k of ['subject', 'intro', 'partial', 'closing', 'accent', 'logoUrl']) form[k].value = t[k] ?? '';
+  for (const k of ['subject', 'heading', 'intro', 'partial', 'closing', 'accent', 'buttonColor', 'logoUrl']) form[k].value = t[k] ?? '';
   form.showLines.checked = Boolean(t.showLines);
+  form.attachPakbon.checked = Boolean(t.attachPakbon);
 }
 function say(text, kind) { const m = $('#msg'); m.textContent = text; m.className = kind || ''; }
 
@@ -168,6 +178,9 @@ async function preview() {
     $('#subject').textContent = r.subject;
     $('#from').textContent = r.from;
     $('#to').textContent = r.testTo ? `${r.testTo} (testadres; in ${r.environment} gaat er niets naar de klant)` : (r.to || 'Geen mailadres bij "Leveren aan": er gaat geen mail uit');
+    const att = $('#attachment'); att.textContent = '';
+    if (r.attachment) { const a = document.createElement('a'); a.href = r.attachment.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = r.attachment.name; att.append(a, ' (pdf, tik om te bekijken)'); }
+    else att.textContent = 'Geen';
     $('#frame').srcdoc = r.html;
     $('#text').textContent = r.text;
   } catch (err) { if (mine === seq) $('#previewMsg').textContent = err.message; }

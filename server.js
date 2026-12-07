@@ -11,6 +11,7 @@ const { buildShipment } = require('./lib/nshift');
 const accounts = require('./lib/accounts');
 const pakbon = require('./lib/pakbon');
 const mail = require('./lib/mail');
+const pakbonPdf = require('./lib/pakbon-pdf');
 const throttle = require('./lib/throttle').create();
 setInterval(() => throttle.sweep(), 10 * 60 * 1000).unref();
 
@@ -387,6 +388,7 @@ app.post('/api/mail-preview', requireStation, wrap(async (req, res) => {
   }
   let data = mail.example({ partial: Boolean(b.partial), parcels: b.parcels === 2 ? 2 : 1 });
   let to = 'mark.jansen@voorbeeld.nl';
+  let pdfUrl = `/api/mail-preview/pakbon.pdf?partial=${b.partial ? 1 : 0}&parcels=${b.parcels === 2 ? 2 : 1}`;
   if (b.deliveryNumber) {
     const found = await exact.findDeliveries(b.deliveryNumber);
     const head = found.find((d) => String(d.deliveryNumber) === String(b.deliveryNumber).replace(/\D/g, ''));
@@ -403,9 +405,29 @@ app.post('/api/mail-preview', requireStation, wrap(async (req, res) => {
       trackingUrl: (booked && booked.trackingUrl) || '',
     };
     to = delivery.receiver.email || '';
+    pdfUrl = `/pakbon/${encodeURIComponent(delivery.deliveryNumber)}.pdf`;
   }
   const out = mail.render(template, { ...data, sender: cfg.sender, replyTo: cfg.mail.replyTo });
-  res.json({ subject: out.subject, html: out.html, text: out.text, to, ...mailInfo() });
+  const attachment = out.attachPakbon ? { name: `Pakbon ${data.delivery.deliveryNumber}.pdf`, url: pdfUrl } : null;
+  res.json({ subject: out.subject, html: out.html, text: out.text, to, attachment, ...mailInfo() });
+}));
+
+// De pakbon als pdf: de bijlage bij de mail. Eerst het voorbeeld, daarna die van een echte levering.
+const sendPdf = (res, name, pdf) => res.type('pdf').set('Content-Disposition', `inline; filename="${name}"`).send(pdf);
+
+app.get('/api/mail-preview/pakbon.pdf', requireStation, wrap(async (req, res) => {
+  const data = mail.example({ partial: req.query.partial === '1', parcels: req.query.parcels === '2' ? 2 : 1 });
+  sendPdf(res, `Pakbon ${data.delivery.deliveryNumber}.pdf`, await pakbonPdf.build(data.delivery, cfg.sender, { trackingNumbers: data.trackingNumbers }));
+}));
+
+app.get('/pakbon/:number(\\d+).pdf', requireStation, wrap(async (req, res) => {
+  const found = await exact.findDeliveries(req.params.number);
+  const head = found.find((d) => String(d.deliveryNumber) === String(req.params.number));
+  if (!head) return res.status(404).send('Levering niet gevonden.');
+  const delivery = await exact.deliveryDetail(head);
+  const booked = store.bookedBefore(delivery.deliveryNumber, scope);
+  const trackingNumbers = booked && booked.tracking && booked.tracking !== 'AFGEHAALD' ? booked.tracking.split(', ') : [];
+  sendPdf(res, `Pakbon ${delivery.deliveryNumber}.pdf`, await pakbonPdf.build(delivery, cfg.sender, { trackingNumbers }));
 }));
 
 // ---------- pakbon ----------

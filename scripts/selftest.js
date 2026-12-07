@@ -126,6 +126,9 @@ assert.strictEqual(accounts.get({ id: '9', name: 'Test' }), null);
   const vol = mail.render(mail.DEFAULTS, { ...mail.example(), sender });
   assert.strictEqual(vol.subject, 'Je bestelling 301881 is onderweg');
   assert.ok(vol.html.includes('Beste Mark Jansen,') && vol.html.includes('Volg je zending') && vol.html.includes('3SVOORBEELD0001'));
+  assert.ok(vol.html.includes('data:image/png;base64,') && vol.html.includes('#261442') && vol.html.includes('#FCDA63'), 'logo en kleuren van Kisch');
+  assert.ok(vol.attachPakbon && vol.html.includes('pakbon zit als pdf'));
+  assert.ok(!mail.render({ ...mail.DEFAULTS, attachPakbon: false }, { ...mail.example(), sender }).html.includes('pakbon zit als pdf'));
   assert.ok(!vol.html.includes('deellevering') && !vol.partial);
   const deel = mail.render(mail.DEFAULTS, { ...mail.example({ partial: true }), sender });
   assert.ok(deel.partial && deel.html.includes('deellevering') && deel.html.includes('<b>6</b> van 10 st'));
@@ -141,9 +144,25 @@ assert.strictEqual(accounts.get({ id: '9', name: 'Test' }), null);
   assert.ok(!v.html.includes('In deze zending'));
   assert.throws(() => mail.clean({ subject: '' }), /onderwerp/);
   assert.throws(() => mail.clean({ accent: 'rood' }), /kleur/);
+  assert.throws(() => mail.clean({ buttonColor: '#12' }), /kleur/);
   assert.throws(() => mail.clean({ logoUrl: 'http://x.nl/logo.png' }), /https/);
   assert.strictEqual(mail.save({ subject: 'Onderweg:  {ordernummer}', accent: '#aa0000' }).subject, 'Onderweg: {ordernummer}');
   assert.strictEqual(mail.load().accent, '#AA0000');
   mail.save(mail.DEFAULTS);
 }
-console.log('Alles in orde.');
+// Pakbon als pdf: geldig bestand, ook met veel regels en vreemde tekens
+{
+  const mail = require('../lib/mail');
+  const pdf = require('../lib/pakbon-pdf');
+  const sender = { name: 'J. Kisch & Zonen B.V.', addressLine1: 'Dukdalfweg', houseNo: '27', zipCode: '1041 BC', city: 'Amsterdam' };
+  assert.strictEqual(pdf.safe('Ø35 × 2 → “hé” €5 ≥ 3'), 'Ø35 × 2 ? “hé” €5 ? 3');
+  const lang = mail.example({ partial: true });
+  for (let i = 0; i < 80; i++) lang.delivery.lines.push({ itemCode: `ART-${i}`, description: 'Scharnier 35 mm clip-on, vernikkeld, met demping en montageplaat', ordered: 10, delivered: 10, unit: 'st' });
+  module.exports = Promise.all([pdf.build(mail.example().delivery, sender), pdf.build(lang.delivery, sender, { trackingNumbers: ['3STEST1'] })]).then(([kort, groot]) => {
+    assert.strictEqual(kort.subarray(0, 5).toString(), '%PDF-');
+    const pages = (b) => (b.toString('latin1').match(/\/Type \/Page\b/g) || []).length;
+    assert.strictEqual(pages(kort), 1, 'een korte pakbon past op één pagina');
+    assert.ok(pages(groot) >= 3, 'een lange pakbon loopt door op volgende pagina\'s');
+  });
+}
+Promise.resolve(module.exports).then(() => console.log('Alles in orde.'), (err) => { console.error(err); process.exit(1); });

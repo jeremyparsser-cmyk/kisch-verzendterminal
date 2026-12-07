@@ -80,6 +80,15 @@ Alles staat in `data/verzendlog.jsonl`, ook mislukte pogingen.
 
 **Verzonden** rechtsboven (`/verzonden.html`) zoekt in het hele verzendlog op levernummer, ordernummer, referentie, trackingnummer of klantnaam. Zonder zoekterm staan de laatste 100 regels er, nieuwste eerst, ook mislukte pogingen. Per regel kun je het label en de pakbon herdrukken. Regels met het label `proef` zijn geboekt in een andere administratie of nShift-omgeving dan de terminal nu gebruikt; die kun je niet herdrukken.
 
+## Track & trace-mail naar de klant (sjabloon; versturen volgt)
+
+BizBloqs verstuurt nu de track & trace-mail. Na de overstap doet de terminal dat zelf. Tot nu toe is alleen het sjabloon gebouwd: **er wordt nog niets verstuurd**.
+
+- **Instellingen → Mail naar de klant** (`/klantmail.html`): onderwerp, tekst boven de knop, extra regel bij een deellevering, afsluiting, kleur en logo. Rechts staat een voorbeeld dat meeverandert, ook op telefoonbreedte en als platte tekst, en met een echte levering uit Exact.
+- In de teksten kun je velden zetten zoals `{aanhef}`, `{ordernummer}` en `{vervoerder}`. De opmaak (kop, knop, tabel) staat in `lib/mail.js`; het sjabloon staat in `mail-sjabloon.json` op de schijf.
+- Afzender en antwoordadres: `MAIL_FROM` en `MAIL_REPLY_TO` (standaard sales@kisch.nl). In de demo en in acceptatie gaat elke mail straks naar `MAIL_TEST_TO`, nooit naar de klant.
+- Nog te bouwen: het mailadres van "Leveren aan" uit Exact halen, de koppeling met een maildienst, en het versturen na een geslaagde boeking.
+
 ## Beveiliging tegen dubbel boeken en raden van de code
 
 - **Dubbel boeken**: de terminal weigert een levering die in Exact al een trackingnummer heeft, en ook een levering die volgens het eigen verzendlog al geboekt is. Dat tweede vangt de droogloop op (er wordt dan niets teruggeschreven) en de keren dat terugschrijven mislukt. Alleen boekingen in dezelfde Exact-administratie en dezelfde nShift-omgeving tellen, dus een proef in de demo of in acceptatie houdt later geen echte levering tegen. De inpakker kan bewust kiezen voor **Toch opnieuw boeken**.

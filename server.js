@@ -10,6 +10,7 @@ const nshift = cfg.mock ? mock.nshift : require('./lib/nshift');
 const { buildShipment } = require('./lib/nshift');
 const accounts = require('./lib/accounts');
 const pakbon = require('./lib/pakbon');
+const mail = require('./lib/mail');
 const throttle = require('./lib/throttle').create();
 setInterval(() => throttle.sweep(), 10 * 60 * 1000).unref();
 
@@ -350,6 +351,62 @@ app.get('/api/history', requireStation, (req, res) => {
     })),
   });
 });
+
+// ---------- track & trace-mail: sjabloon en voorbeeld ----------
+// Er wordt hier niets verstuurd. Deze adressen bewaren het sjabloon en maken een voorbeeld.
+const mailInfo = () => ({
+  from: `${cfg.sender.name} <${cfg.mail.from}>`,
+  replyTo: cfg.mail.replyTo,
+  // Alleen in productie gaat de mail naar de klant.
+  testTo: environment === 'productie' ? '' : cfg.mail.testTo,
+  environment,
+  sending: false,
+});
+
+app.get('/api/mail-template', requireStation, (req, res) => {
+  res.json({ template: mail.load(), defaults: mail.DEFAULTS, limits: mail.LIMITS, placeholders: mail.PLACEHOLDERS, ...mailInfo() });
+});
+
+app.post('/api/mail-template', requireStation, (req, res) => {
+  try {
+    res.json({ ok: true, template: mail.save(req.body || {}) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Voorbeeld van de mail met het sjabloon uit het formulier (nog niet opgeslagen) of het bewaarde sjabloon.
+// Met een levernummer: de echte levering uit Exact en de laatste boeking uit het verzendlog.
+app.post('/api/mail-preview', requireStation, wrap(async (req, res) => {
+  const b = req.body || {};
+  let template;
+  try {
+    template = b.template ? mail.clean(b.template) : mail.load();
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
+  let data = mail.example({ partial: Boolean(b.partial), parcels: b.parcels === 2 ? 2 : 1 });
+  let to = 'mark.jansen@voorbeeld.nl';
+  if (b.deliveryNumber) {
+    const found = await exact.findDeliveries(b.deliveryNumber);
+    const head = found.find((d) => String(d.deliveryNumber) === String(b.deliveryNumber).replace(/\D/g, ''));
+    if (!head) return res.status(404).json({ error: `Levering ${String(b.deliveryNumber).slice(0, 20)} is niet gevonden in Exact.` });
+    const delivery = await exact.deliveryDetail(head);
+    const booked = store.bookedBefore(delivery.deliveryNumber, scope);
+    const profile = cfg.profiles.find((p) => p.code === (booked && booked.profile));
+    const tracking = booked && booked.tracking && booked.tracking !== 'AFGEHAALD' ? booked.tracking.split(', ') : delivery.trackingNumber ? delivery.trackingNumber.split(', ') : [];
+    data = {
+      delivery,
+      carrier: profile ? profile.group : '',
+      packages: (booked && booked.packages) || tracking.length || 1,
+      trackingNumbers: tracking,
+      trackingUrl: (booked && booked.trackingUrl) || '',
+    };
+    to = delivery.receiver.email || '';
+  }
+  const out = mail.render(template, { ...data, sender: cfg.sender, replyTo: cfg.mail.replyTo });
+  res.json({ subject: out.subject, html: out.html, text: out.text, to, ...mailInfo() });
+}));
 
 // ---------- pakbon ----------
 app.get('/pakbon/:number', requireStation, wrap(async (req, res) => {

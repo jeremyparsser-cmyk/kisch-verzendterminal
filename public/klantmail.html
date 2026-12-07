@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mail naar de klant · Verzendterminal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F3F3EF; --card:#FFFFFF; --ink:#15171A; --muted:#5A5F66; --line:#D9DAD4; --soft:#ECECE7; --field:#FAFAF8;
+  --blue:#1D4ED8; --green:#17663F; --red:#B42318; --amber:#8A4B00; --amber-soft:#FFF4E5;
+  --sans:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif; --mono:'IBM Plex Mono',ui-monospace,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 var(--sans);min-height:100vh}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #7AA2F7;outline-offset:2px}
+.muted{color:var(--muted)}
+[hidden]{display:none!important}
+header{background:var(--ink);color:#fff;display:flex;align-items:center;gap:24px;padding:12px 24px}
+header b{font-size:19px;flex:1}
+header a{color:#C9CCD1;min-height:44px;display:inline-flex;align-items:center}
+main{max-width:1360px;margin:0 auto;padding:24px;display:flex;flex-direction:column;gap:20px}
+h1{font-size:26px;margin:0}
+.banner{border-radius:12px;padding:14px 18px;background:var(--amber-soft);color:#5C3300}
+.cols{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
+.edit{flex:1 1 440px;min-width:0}
+.view{flex:1 1 560px;min-width:0;position:sticky;top:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px;display:flex;flex-direction:column;gap:16px}
+.h2{font-weight:700;font-size:18px}
+label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)}
+label.inline{flex-direction:row;align-items:center;gap:10px;font-size:15px;color:var(--ink);font-weight:500}
+input[type=text],input[type=url],input[type=number],textarea,select{border:1px solid var(--line);background:var(--field);border-radius:8px;padding:11px 12px;font-size:16px;width:100%;color:var(--ink);font-weight:400}
+textarea{resize:vertical;line-height:1.45}
+input[type=color]{width:56px;height:44px;border:1px solid var(--line);border-radius:8px;background:var(--field);padding:4px}
+input[type=checkbox]{width:20px;height:20px}
+.two{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start}
+.two > label:last-child{flex:1 1 220px}
+.hint{font-size:13px;font-weight:400;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:36px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--field);font:500 13px var(--mono)}
+.chip:hover{border-color:var(--blue)}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.primary{min-height:52px;border-radius:10px;border:0;background:var(--blue);color:#fff;font-weight:700;padding:0 22px}
+.primary[disabled]{opacity:.6;cursor:progress}
+.secondary{min-height:52px;border-radius:10px;border:1px solid var(--line);background:#fff;font-weight:600;padding:0 18px}
+#msg{font-size:14px;font-weight:600;min-height:20px}
+#msg.ok{color:var(--green)} #msg.err{color:var(--red)}
+.envelope{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px;border-bottom:1px solid var(--soft);padding-bottom:14px}
+.envelope dt{color:var(--muted)} .envelope dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.seg{display:flex;flex-wrap:wrap;gap:8px}
+.seg button{min-height:40px;border-radius:8px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:14px;padding:0 12px}
+.seg button[aria-pressed="true"]{border:2px solid var(--blue);background:#EEF3FD;color:var(--blue)}
+iframe{width:100%;height:760px;border:1px solid var(--line);border-radius:8px;background:#F3F3EF}
+iframe.phone{width:390px;max-width:100%;align-self:center}
+pre{margin:0;white-space:pre-wrap;font:500 14px/1.5 var(--mono);border:1px solid var(--line);border-radius:8px;padding:16px;background:var(--field);max-height:760px;overflow:auto}
+</style>
+</head>
+<body>
+<header><b>Verzendterminal</b><a href="/instellingen.html">Instellingen</a><a href="/">Terug naar het pakstation</a></header>
+<main>
+  <h1>Mail naar de klant</h1>
+  <div class="banner" id="status" hidden></div>
+  <div class="cols" id="cols" hidden>
+    <form class="card edit" id="form" autocomplete="off">
+      <div class="h2">Sjabloon</div>
+      <label>Onderwerp
+        <input type="text" name="subject" required>
+      </label>
+      <label>Tekst boven de knop
+        <textarea name="intro" rows="6"></textarea>
+      </label>
+      <label>Extra regel bij een deellevering
+        <textarea name="partial" rows="2"></textarea>
+        <span class="hint">Staat alleen in de mail als niet alles is geleverd. Leeg laten kan.</span>
+      </label>
+      <label>Afsluiting
+        <textarea name="closing" rows="5"></textarea>
+      </label>
+      <div>
+        <div class="hint" style="margin-bottom:8px">Tik op een veld om het in te voegen op de plek van de cursor.</div>
+        <div class="chips" id="chips"></div>
+      </div>
+      <div class="two">
+        <label>Kleur
+          <input type="color" name="accent">
+        </label>
+        <label>Logo (adres van een PNG- of JPG-bestand)
+          <input type="url" name="logoUrl" placeholder="https://…">
+          <span class="hint">Leeg: de bedrijfsnaam als tekst. SVG werkt niet in de meeste mailprogramma's.</span>
+        </label>
+      </div>
+      <label class="inline"><input type="checkbox" name="showLines"> Artikelen van de zending in de mail zetten</label>
+      <div class="row">
+        <button class="primary" type="submit" id="save">Opslaan</button>
+        <button class="secondary" type="button" id="reset">Standaardtekst terugzetten</button>
+        <span id="msg" role="status"></span>
+      </div>
+    </form>
+
+    <section class="card view">
+      <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center">
+        <div class="h2">Voorbeeld</div>
+        <div class="seg" role="group" aria-label="Weergave">
+          <button type="button" data-view="desktop" aria-pressed="true">Computer</button>
+          <button type="button" data-view="phone" aria-pressed="false">Telefoon</button>
+          <button type="button" data-view="text" aria-pressed="false">Alleen tekst</button>
+        </div>
+      </div>
+      <div class="row">
+        <label style="flex:1 1 220px">Voorbeeld met
+          <select id="sample">
+            <option value="1">1 pakket met PostNL</option>
+            <option value="2">2 pakketten met Parts Express</option>
+            <option value="partial">Deellevering</option>
+            <option value="real">Een echte levering…</option>
+          </select>
+        </label>
+        <label style="flex:1 1 160px" id="realWrap" hidden>Levernummer
+          <input type="text" id="real" inputmode="numeric">
+        </label>
+      </div>
+      <dl class="envelope">
+        <dt>Van</dt><dd id="from"></dd>
+        <dt>Aan</dt><dd id="to"></dd>
+        <dt>Onderwerp</dt><dd id="subject"></dd>
+      </dl>
+      <div class="hint" id="previewMsg" role="status"></div>
+      <iframe id="frame" title="Voorbeeld van de mail" sandbox=""></iframe>
+      <pre id="text" hidden></pre>
+    </section>
+  </div>
+</main>
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const form = $('#form');
+let defaults = {}, info = {}, lastField = null, view = 'desktop', seq = 0, timer;
+
+const read = () => ({
+  subject: form.subject.value, intro: form.intro.value, partial: form.partial.value, closing: form.closing.value,
+  accent: form.accent.value, logoUrl: form.logoUrl.value, showLines: form.showLines.checked,
+});
+function fillForm(t) {
+  for (const k of ['subject', 'intro', 'partial', 'closing', 'accent', 'logoUrl']) form[k].value = t[k] ?? '';
+  form.showLines.checked = Boolean(t.showLines);
+}
+function say(text, kind) { const m = $('#msg'); m.textContent = text; m.className = kind || ''; }
+
+async function post(path, body) {
+  const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Er ging iets mis.');
+  return data;
+}
+
+async function preview() {
+  const mine = ++seq;
+  const sample = $('#sample').value;
+  const body = { template: read(), partial: sample === 'partial', parcels: sample === '2' ? 2 : 1 };
+  if (sample === 'real') { const n = $('#real').value.trim(); if (!n) { $('#previewMsg').textContent = 'Vul een levernummer in.'; return; } body.deliveryNumber = n; }
+  try {
+    const r = await post('/api/mail-preview', body);
+    if (mine !== seq) return;
+    $('#previewMsg').textContent = '';
+    $('#subject').textContent = r.subject;
+    $('#from').textContent = r.from;
+    $('#to').textContent = r.testTo ? `${r.testTo} (testadres; in ${r.environment} gaat er niets naar de klant)` : (r.to || 'Geen mailadres bij "Leveren aan": er gaat geen mail uit');
+    $('#frame').srcdoc = r.html;
+    $('#text').textContent = r.text;
+  } catch (err) { if (mine === seq) $('#previewMsg').textContent = err.message; }
+}
+const later = () => { clearTimeout(timer); timer = setTimeout(preview, 250); };
+
+async function boot() {
+  const res = await fetch('/api/mail-template');
+  if (res.status === 401) { $('#status').hidden = false; $('#status').innerHTML = 'Meld je eerst aan op een pakstation. <a href="/">Naar het aanmeldscherm</a>'; return; }
+  const data = await res.json();
+  defaults = data.defaults; info = data;
+  if (!data.sending) { $('#status').hidden = false; $('#status').innerHTML = '<b>Versturen staat nog uit.</b> Er is nog geen maildienst gekoppeld. Je kunt het sjabloon al wel maken en bekijken; er gaat niets naar klanten.'; }
+  $('#chips').innerHTML = data.placeholders.map(([k, d]) => `<button type="button" class="chip" data-ph="${k}" title="${d.replace(/"/g, '&quot;')}">{${k}}</button>`).join('');
+  fillForm(data.template);
+  $('#cols').hidden = false;
+  preview();
+}
+
+form.addEventListener('input', () => { say(''); later(); });
+form.addEventListener('focusin', (e) => { if (e.target.matches('input[type=text],textarea')) lastField = e.target; });
+$('#chips').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-ph]'); if (!b) return;
+  const el = lastField || form.intro, ins = `{${b.dataset.ph}}`;
+  const a = el.selectionStart ?? el.value.length, z = el.selectionEnd ?? el.value.length;
+  el.value = el.value.slice(0, a) + ins + el.value.slice(z);
+  el.focus(); el.setSelectionRange(a + ins.length, a + ins.length);
+  say(''); later();
+});
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = $('#save'); btn.disabled = true;
+  try { const r = await post('/api/mail-template', read()); fillForm(r.template); say('Opgeslagen.', 'ok'); preview(); }
+  catch (err) { say(err.message, 'err'); }
+  btn.disabled = false;
+});
+$('#reset').onclick = () => { fillForm(defaults); say('Standaardtekst teruggezet. Nog niet opgeslagen.'); preview(); };
+$('#sample').onchange = () => { $('#realWrap').hidden = $('#sample').value !== 'real'; if ($('#sample').value === 'real') $('#real').focus(); preview(); };
+$('#real').addEventListener('input', later);
+document.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => {
+  view = b.dataset.view;
+  document.querySelectorAll('[data-view]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  $('#frame').hidden = view === 'text'; $('#text').hidden = view !== 'text';
+  $('#frame').className = view === 'phone' ? 'phone' : '';
+}));
+boot().catch(() => { $('#status').hidden = false; $('#status').textContent = 'De terminal is niet bereikbaar. Probeer het opnieuw.'; });
+</script>
+</body>
+</html>

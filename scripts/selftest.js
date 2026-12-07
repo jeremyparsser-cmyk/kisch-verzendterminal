@@ -119,4 +119,31 @@ assert.strictEqual(accounts.get({ id: '9', name: 'Test' }), null);
   assert.strictEqual(store.bookedBefore(35, { division: '2045914', env: 'productie' }), null, 'andere nShift-omgeving');
   assert.strictEqual(store.attempts(35), 2, 'de referentie telt alle pogingen');
 }
+// Track & trace-mail: sjabloon invullen, deellevering, en geen HTML uit Exact of uit het sjabloon doorlaten
+{
+  const mail = require('../lib/mail');
+  const sender = { name: 'J. Kisch & Zonen B.V.', addressLine1: 'Dukdalfweg', houseNo: '27', zipCode: '1041 BC', city: 'Amsterdam' };
+  const vol = mail.render(mail.DEFAULTS, { ...mail.example(), sender });
+  assert.strictEqual(vol.subject, 'Je bestelling 301881 is onderweg');
+  assert.ok(vol.html.includes('Beste Mark Jansen,') && vol.html.includes('Volg je zending') && vol.html.includes('3SVOORBEELD0001'));
+  assert.ok(!vol.html.includes('deellevering') && !vol.partial);
+  const deel = mail.render(mail.DEFAULTS, { ...mail.example({ partial: true }), sender });
+  assert.ok(deel.partial && deel.html.includes('deellevering') && deel.html.includes('<b>6</b> van 10 st'));
+  assert.ok(deel.text.includes('- 6 st × GR-128-RVS'));
+  const vies = mail.example();
+  vies.delivery.customerName = 'A & B <script>x</script>';
+  vies.delivery.receiver.contact = '';
+  vies.delivery.contact = '';
+  vies.trackingUrl = 'javascript:alert(1)';
+  const v = mail.render({ ...mail.DEFAULTS, intro: 'Dag {aanhef} <b>vet</b> {bestaatniet}', showLines: false }, { ...vies, sender });
+  assert.ok(v.html.includes('Dag A &amp; B &lt;script&gt;x&lt;/script&gt; &lt;b&gt;vet&lt;/b&gt; {bestaatniet}'), 'tekst wordt nooit als HTML gelezen');
+  assert.ok(!v.html.includes('javascript:') && !v.html.includes('Volg je zending'), 'alleen een https-link krijgt een knop');
+  assert.ok(!v.html.includes('In deze zending'));
+  assert.throws(() => mail.clean({ subject: '' }), /onderwerp/);
+  assert.throws(() => mail.clean({ accent: 'rood' }), /kleur/);
+  assert.throws(() => mail.clean({ logoUrl: 'http://x.nl/logo.png' }), /https/);
+  assert.strictEqual(mail.save({ subject: 'Onderweg:  {ordernummer}', accent: '#aa0000' }).subject, 'Onderweg: {ordernummer}');
+  assert.strictEqual(mail.load().accent, '#AA0000');
+  mail.save(mail.DEFAULTS);
+}
 console.log('Alles in orde.');

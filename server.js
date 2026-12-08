@@ -157,7 +157,22 @@ app.get('/api/open', requireStation, wrap(async (req, res) => {
 }));
 
 app.get('/api/find', requireStation, wrap(async (req, res) => {
-  const found = await exact.findDeliveries(req.query.q, { orderOnly: req.query.type === 'order' });
+  // Een getypt of gescand nummer kan een ordernummer of een levernummer zijn, en die reeksen
+  // kunnen elkaar overlappen. De inpakker denkt in ordernummers: staat er voor dat ordernummer
+  // een levering klaar die nog niet verzonden is, dan gaat die voor.
+  const q = req.query.q;
+  let found;
+  if (req.query.type === 'order') found = await exact.findDeliveries(q, { orderOnly: true });
+  else if (req.query.type === 'delivery') found = await exact.findDeliveries(q, { deliveryOnly: true });
+  else {
+    const [byDelivery, byOrder] = await Promise.all([
+      exact.findDeliveries(q, { deliveryOnly: true }),
+      exact.findDeliveries(q, { orderOnly: true }),
+    ]);
+    const first = byOrder.some((d) => !d.trackingNumber) ? byOrder : byDelivery;
+    const rest = first === byOrder ? byDelivery : byOrder;
+    found = [...first, ...rest.filter((d) => !first.some((x) => x.id === d.id))];
+  }
   if (!found.length) return res.status(404).json({ error: `Geen levering gevonden voor "${req.query.q}".` });
   // Bij meerdere leveringen op één order: neem de nieuwste die nog niet verzonden is.
   const target = found.find((d) => !d.trackingNumber) || found[0];
@@ -352,42 +367,6 @@ app.get('/api/history', requireStation, (req, res) => {
     })),
   });
 });
-
-// ---------- TIJDELIJK: onderzoek in de demo ----------
-// Proef van 8 december: kan de terminal zelf de goederenlevering maken van een gepickte order,
-// en neemt Exact dan de gepickte aantallen en locaties over? Deze twee adressen werken alleen
-// in de demo-administratie en gaan weg zodra de echte functie er is.
-const DEMO_ONLY = () => environment !== 'productie' && String(cfg.exact.division) === '2045914';
-
-app.get('/api/_exact', requireStation, wrap(async (req, res) => {
-  if (!DEMO_ONLY()) return res.status(404).end();
-  const p = String(req.query.p || '');
-  if (!/^(salesorder|inventory|logistics)\/[A-Za-z]+$/.test(p)) return res.status(400).json({ error: 'Onbekend pad.' });
-  const qs = new URLSearchParams();
-  for (const [short, name] of [['f', '$filter'], ['s', '$select'], ['t', '$top'], ['o', '$orderby']]) {
-    if (req.query[short]) qs.set(name, String(req.query[short]).slice(0, 400));
-  }
-  res.json(await exact.raw(`${p}?${qs}`));
-}));
-
-app.post('/api/_deliver', requireStation, wrap(async (req, res) => {
-  if (!DEMO_ONLY()) return res.status(404).end();
-  const b = req.body || {};
-  const found = await exact.salesOrder(b.orderNumber);
-  if (!found) return res.status(404).json({ error: 'Order niet gevonden.' });
-  const lines = found.lines
-    .map((l) => ({ SalesOrderLineID: l.ID, QuantityDelivered: Number(l.Quantity) - Number(l.QuantityDelivered || 0) }))
-    .filter((l) => l.QuantityDelivered > 0);
-  if (!lines.length) return res.status(409).json({ error: 'Er staat niets meer open op deze order.' });
-  if (b.dryRun) return res.json({ dryRun: true, lines });
-  try {
-    const created = await exact.createDelivery(lines, { description: found.order.Description });
-    console.log(`Proef: levering ${created.DeliveryNumber} aangemaakt voor order ${found.order.OrderNumber} door ${req.station.name}`);
-    res.json({ ok: true, deliveryNumber: created.DeliveryNumber, entryId: created.EntryID });
-  } catch (err) {
-    res.status(422).json({ error: err.message, detail: String(err.detail || '').slice(0, 1500) });
-  }
-}));
 
 // ---------- track & trace-mail: sjabloon en voorbeeld ----------
 // Er wordt hier niets verstuurd. Deze adressen bewaren het sjabloon en maken een voorbeeld.

@@ -109,6 +109,22 @@ select,input.f{width:100%;height:48px;border:1px solid var(--line);border-radius
 @media (max-width:720px){.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .grid3 label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted);font-weight:600}
 
+.listhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 16px;padding:16px 22px;border-bottom:1px solid var(--line)}
+.listhead .h2 span{font-weight:400;color:var(--muted)}
+.small{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:14px}
+.small:hover{border-color:var(--blue)}
+table.list{min-width:860px}
+table.list th{position:sticky;top:0;background:var(--card)}
+table.list tbody tr.item{cursor:pointer}
+table.list tbody tr.item:hover td,table.list tbody tr.item:focus-visible td{background:var(--blue-soft)}
+table.list tbody tr.item:focus-visible{outline:3px solid #7AA2F7;outline-offset:-3px}
+table.list tbody tr.new td{background:#FFF9E0}
+table.list td.num{font:600 17px var(--mono);white-space:nowrap}
+table.list td.sec{font-family:var(--mono);color:var(--muted);white-space:nowrap}
+table.list tr.group td{background:var(--field);font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding-top:10px;padding-bottom:10px;border-top:1px solid var(--line)}
+.tag{display:inline-block;font:600 12px var(--sans);padding:2px 8px;border-radius:999px;background:var(--amber-soft);color:var(--amber);margin-left:8px;vertical-align:middle}
+.back{background:none;border:0;color:var(--blue);font-weight:600;padding:0;min-height:44px;display:inline-flex;align-items:center;gap:8px}
+
 .login{max-width:420px;margin:8vh auto 0;display:flex;flex-direction:column;gap:16px}
 .login label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted);font-weight:600}
 .empty{color:var(--muted);padding:48px 22px;text-align:center}
@@ -141,7 +157,7 @@ const kg = (n) => n.toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumF
 const qty = (n) => Number(n).toLocaleString('nl-NL');
 const app = $('#app');
 
-let S = { state: null, delivery: null, profile: null, boxes: [], open: [], busy: false, lastScan: '', manual: false, exactProfile: null, reason: '', booked: null, already: '' };
+let S = { known: null, fresh: new Set(), showOlder: false, openAt: null, state: null, delivery: null, profile: null, boxes: [], open: [], busy: false, lastScan: '', manual: false, exactProfile: null, reason: '', booked: null, already: '' };
 
 // Huisregel voor de vervoerder. Eén doos: PostNL. Twee of meer colli, een pallet
 // of een bundel: Parts Express. Een leveringswijze uit Exact of een keuze van de
@@ -223,8 +239,80 @@ function viewLogin() {
 }
 
 async function loadOpen() {
-  try { S.open = await api('/api/open'); } catch (err) { S.open = []; S.openError = err.message; }
+  try {
+    S.open = await api('/api/open'); S.openError = ''; S.openAt = new Date();
+    // Wat er sinds de vorige keer bij is gekomen krijgt een kleur, zodat de inpakker ziet wat net gepickt is.
+    const now = new Set(S.open.map((o) => o.deliveryNumber));
+    S.fresh = S.known ? new Set([...now].filter((n) => !S.known.has(n))) : new Set();
+    S.known = now;
+  } catch (err) { S.openError = err.message; }
 }
+
+// ---------- overzicht: gepickt, nog niet verzonden ----------
+// Exact geeft de plaatselijke tijd terug alsof het UTC is. Daarom hier als UTC lezen.
+const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' });
+function when(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (iso.slice(0, 10) === today()) return d.toLocaleTimeString('nl-NL', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' });
+  const year = iso.slice(0, 4) === today().slice(0, 4) ? {} : { year: 'numeric' };
+  return d.toLocaleDateString('nl-NL', { timeZone: 'UTC', day: 'numeric', month: 'short', ...year });
+}
+
+function listHtml() {
+  const rows = S.open;
+  const now = rows.filter((o) => (o.created || '').slice(0, 10) === today());
+  const older = rows.filter((o) => (o.created || '').slice(0, 10) !== today());
+  const shownOlder = S.showOlder ? older : older.slice(0, 5);
+  const tr = (o) => `<tr class="item ${S.fresh.has(o.deliveryNumber) ? 'new' : ''}" tabindex="0" role="button" data-open="${esc(o.deliveryNumber)}" aria-label="Open levering ${esc(o.deliveryNumber)} van ${esc(o.customerName)}">
+      <td class="num">${esc((o.salesOrderNumbers || []).join(', ') || '—')}</td>
+      <td class="sec">${esc(o.deliveryNumber)}</td>
+      <td><b>${esc(o.customerName)}</b>${o.partial ? '<span class="tag">Deellevering</span>' : ''}<div class="muted" style="font-size:13px">${esc(o.customerCode)}</div></td>
+      <td>${esc(o.description) || '<span class="muted">—</span>'}</td>
+      <td class="r" style="white-space:nowrap">${o.lineCount == null ? '' : `${o.lineCount} ${o.lineCount === 1 ? 'regel' : 'regels'}<div class="muted" style="font-size:13px">${qty(o.units)} stuks</div>`}</td>
+      <td style="white-space:nowrap"><b>${esc(when(o.created))}</b></td>
+      <td>${esc(o.pickedBy)}</td>
+    </tr>`;
+  const group = (label, n) => `<tr class="group"><td colspan="7">${label} · ${n}</td></tr>`;
+  return `
+    <div class="card" style="overflow:hidden">
+      <div class="listhead">
+        <div class="h2">Te verzenden <span>· ${rows.length} ${rows.length === 1 ? 'levering' : 'leveringen'}, laatst gepickt bovenaan</span></div>
+        <div style="display:flex;align-items:center;gap:12px">
+          <span class="muted" style="font-size:13px" id="openAt">${S.openAt ? `Bijgewerkt ${S.openAt.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}</span>
+          <button type="button" class="small" id="refresh">Vernieuwen</button>
+        </div>
+      </div>
+      ${S.openError ? `<div class="msg" style="padding:14px 22px">${esc(S.openError)}</div>` : ''}
+      ${rows.length ? `<div class="tablewrap"><table class="list">
+        <thead><tr><th>Order</th><th>Levering</th><th>Klant</th><th>Omschrijving</th><th class="r">Inhoud</th><th>Gepickt</th><th>Door</th></tr></thead>
+        <tbody>
+          ${now.length ? group('Vandaag', now.length) + now.map(tr).join('') : group('Vandaag', 0) + '<tr><td colspan="7" class="muted" style="padding:18px 22px">Vandaag is er nog niets gepickt dat klaarstaat.</td></tr>'}
+          ${older.length ? group('Eerder', older.length) + shownOlder.map(tr).join('') : ''}
+        </tbody></table></div>
+        ${older.length > shownOlder.length ? `<div style="padding:12px 22px;border-top:1px solid var(--soft)"><button type="button" class="small" id="older">Toon alle ${older.length} oudere leveringen</button></div>` : ''}`
+        : (S.openError ? '' : '<div class="empty">Er staat niets klaar om te verzenden. Zodra een picker in de app op "Definitief maken" drukt, verschijnt de levering hier.</div>')}
+    </div>`;
+}
+
+function renderList() {
+  const el = $('#list'); if (!el) return;
+  el.innerHTML = listHtml();
+  el.querySelectorAll('tr.item').forEach((r) => {
+    r.onclick = () => find(r.dataset.open, 'delivery');
+    r.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); find(r.dataset.open, 'delivery'); } };
+  });
+  $('#refresh').onclick = async () => { await loadOpen(); renderList(); };
+  if ($('#older')) $('#older').onclick = () => { S.showOlder = true; renderList(); };
+}
+
+// Het overzicht ververst zichzelf zolang er geen levering open staat en er niets getypt wordt.
+setInterval(async () => {
+  if (S.delivery || S.busy || !$('#list') || document.visibilityState !== 'visible') return;
+  if ($('#scan') && $('#scan').value) return;
+  await loadOpen();
+  if (!S.delivery && $('#list')) renderList();
+}, 20000);
 
 // ---------- hoofdscherm ----------
 function groupsFor() {
@@ -248,29 +336,20 @@ function viewMain(message = '') {
     <form class="scan" id="scanForm">
       <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#1D4ED8" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 011-1h2M17 4h2a1 1 0 011 1v2M20 17v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2"/><path d="M8 8v8M11 8v8M14 8v8M17 8v8"/></svg>
       <label for="scan">Scan</label>
-      <input id="scan" autocomplete="off" placeholder="Scan of typ een levernummer of ordernummer…">
+      <input id="scan" autocomplete="off" placeholder="Scan of typ een ordernummer of levernummer…">
       <span class="hint">${S.lastScan ? `Laatste scan: <span class="mono">${esc(S.lastScan)}</span>` : ''}</span>
       <span class="msg" id="scanMsg" role="alert">${esc(message)}</span>
     </form>
+    ${d ? `
+    <div><button type="button" class="back" id="backToList"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Terug naar het overzicht</button></div>
     <div class="cols">
-      <section class="left">
-        ${d ? orderHtml(d) : `<div class="card empty">Scan een levering om te beginnen, of kies er hieronder een.</div>`}
-        <div class="card" style="padding:16px 22px">
-          <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline">
-            <div style="font-weight:600">Gepickt, nog niet verzonden <span class="muted" style="font-weight:400">· ${S.open.length}</span></div>
-            <div class="muted" style="font-size:13px">Tik om te openen</div>
-          </div>
-          ${S.openError ? `<div class="msg" style="margin-top:8px">${esc(S.openError)}</div>` : ''}
-          <div class="chips">${S.open.map((o) => `<button type="button" class="chip" data-open="${esc(o.deliveryNumber)}">${esc(o.deliveryNumber)} · ${esc((o.customerName || '').slice(0, 22))}</button>`).join('') || '<span class="muted">Niets open.</span>'}</div>
-        </div>
-      </section>
-      ${d ? `<aside class="right">${shipHtml(d)}</aside>` : ''}
-    </div>`;
+      <section class="left">${orderHtml(d)}</section>
+      <aside class="right">${shipHtml(d)}</aside>
+    </div>` : '<section id="list"></section>'}`;
 
   $('#scanForm').onsubmit = (e) => { e.preventDefault(); const v = $('#scan').value.trim(); if (v) find(v); };
-  app.querySelectorAll('[data-open]').forEach((b) => (b.onclick = () => find(b.dataset.open)));
-  if (d) bindShip();
-  else $('#scan').focus();
+  if (d) { bindShip(); $('#backToList').onclick = async () => { S.delivery = null; viewMain(); await loadOpen(); renderList(); }; }
+  else { renderList(); $('#scan').focus(); }
 }
 
 function orderHtml(d) {
@@ -336,7 +415,7 @@ function shipHtml(d) {
       </div>`}
       ${S.already ? `<div class="banner" role="alert"><b>Niet geboekt.</b> ${esc(S.already)} Nog een keer boeken geeft een tweede zending bij de vervoerder.<div style="margin-top:10px"><button type="button" class="secondary" id="force" style="min-height:48px">Toch opnieuw boeken</button></div></div>` : ''}
       <div class="msg" id="shipMsg" role="alert"></div>
-      <button type="button" class="primary" id="go" ${S.busy ? 'disabled' : ''}>${ICON.print}${S.busy ? 'Bezig…' : pickup ? 'Afmelden &amp; pakbon' : 'Boek &amp; print'}<kbd>F9</kbd></button>
+      <button type="button" class="primary" id="go" ${S.busy ? 'disabled' : ''}>${ICON.print}${S.busy ? 'Bezig…' : pickup ? 'Afmelden &amp; pakbon' : 'Verzenden'}<kbd>F9</kbd></button>
     </div>`;
 }
 
@@ -439,7 +518,7 @@ function viewDone(r) {
       </div>
       <div class="msg" id="doneMsg" role="status" style="color:var(--muted)"></div>
     </div>`;
-  const next = () => { S.delivery = null; viewMain(); };
+  const next = async () => { S.delivery = null; viewMain(); await loadOpen(); renderList(); };
   $('#next').onclick = next; $('#next').focus();
   $('#repak').onclick = () => { printPakbon(d.deliveryNumber); $('#doneMsg').textContent = 'Pakbon opnieuw naar de printer gestuurd.'; };
   if ($('#relabel')) $('#relabel').onclick = async () => {

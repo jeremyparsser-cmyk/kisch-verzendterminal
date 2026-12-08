@@ -1,6 +1,6 @@
 # Kisch Verzendterminal
 
-Scherm voor het pakstation. Je scant een levering, vult colli en gewicht in en drukt op **Boek & print**. De terminal:
+Scherm voor het pakstation. Je scant een levering, vult colli en gewicht in en drukt op **Verzenden**. De terminal:
 
 1. haalt de goederenlevering op uit Exact Online;
 2. boekt de zending bij nShift Transsmart (PostNL of Parts Express);

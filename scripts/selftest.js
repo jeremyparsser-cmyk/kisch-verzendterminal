@@ -165,4 +165,11 @@ assert.strictEqual(accounts.get({ id: '9', name: 'Test' }), null);
     assert.ok(pages(groot) >= 3, 'een lange pakbon loopt door op volgende pagina\'s');
   });
 }
+// Belgisch busnummer hoort bij het huisnummer, niet bij de straat
+{
+  const { splitStreet } = require('../lib/address');
+  assert.deepStrictEqual(splitStreet('Offerandestraat 1 Bus 3'), { street: 'Offerandestraat', houseNo: '1 bus 3' });
+  assert.deepStrictEqual(splitStreet('Busweg 3'), { street: 'Busweg', houseNo: '3' });
+  assert.deepStrictEqual(splitStreet('Plein 1945 12-B'), { street: 'Plein 1945', houseNo: '12-B' });
+}
 Promise.resolve(module.exports).then(() => console.log('Alles in orde.'), (err) => { console.error(err); process.exit(1); });

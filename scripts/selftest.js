@@ -150,6 +150,24 @@ assert.strictEqual(accounts.get({ id: '9', name: 'Test' }), null);
   assert.strictEqual(mail.load().accent, '#AA0000');
   mail.save(mail.DEFAULTS);
 }
+// Geprinte pakbon: huisstijl, deellevering gemarkeerd, eigen bezorging is geen trackingnummer
+{
+  const pakbon = require('../lib/pakbon');
+  const sender = { name: 'J. Kisch & Zonen B.V.', addressLine1: 'Dukdalfweg', houseNo: '27', zipCode: '1041 BC', city: 'Amsterdam', website: 'kisch.nl' };
+  const d = {
+    deliveryNumber: 51, deliveryDate: '2026-12-08T11:09:00Z', salesOrderNumber: 94, customerCode: '9294', description: 'PO <1>', trackingNumber: '3SDEVC9031004',
+    receiver: { name: 'Eccholine', street: 'Offerandestraat', houseNo: '1 bus 3', zipCode: '2060', city: 'ANTWERPEN', country: 'BE' },
+    lines: [{ itemCode: '310086', description: 'Plintplaatje', ordered: 2, delivered: 2, unit: 'S' }],
+  };
+  const html = pakbon.render(d, sender);
+  assert.ok(html.includes('<svg') && html.includes('Levering 51') && html.includes('België') && html.includes('PO &lt;1&gt;'));
+  assert.ok(html.includes('Track &amp; trace') && html.includes('3SDEVC9031004'));
+  assert.ok(!html.includes('deellevering'), 'volledige levering krijgt geen melding');
+  const deel = pakbon.render({ ...d, lines: [{ ...d.lines[0], delivered: 1 }] }, sender);
+  assert.ok(deel.includes('deellevering') && deel.includes('class="short"'));
+  const eigen = pakbon.render({ ...d, trackingNumber: 'EIGEN BEZORGING' }, sender);
+  assert.ok(eigen.includes('Eigen bezorging') && !eigen.includes('Track &amp; trace'));
+}
 // Pakbon als pdf: geldig bestand, ook met veel regels en vreemde tekens
 {
   const mail = require('../lib/mail');

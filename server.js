@@ -254,7 +254,7 @@ function merge(details) {
   return {
     ...first,
     bundle: details.map((d) => ({
-      id: d.id, deliveryNumber: d.deliveryNumber, salesOrderNumber: d.salesOrderNumber, description: d.description,
+      id: d.id, deliveryNumber: d.deliveryNumber, salesOrderNumber: d.salesOrderNumber, description: d.description, yourRef: d.yourRef || '',
       trackingNumber: d.trackingNumber, lineCount: d.lines.length,
     })),
     lines: details.flatMap((d) => d.lines.map((l) => ({ ...l, deliveryNumber: d.deliveryNumber, salesOrderNumber: l.salesOrderNumber || d.salesOrderNumber }))),

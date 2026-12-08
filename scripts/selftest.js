@@ -160,7 +160,8 @@ assert.strictEqual(accounts.get({ id: '9', name: 'Test' }), null);
     lines: [{ itemCode: '310086', description: 'Plintplaatje', ordered: 2, delivered: 2, unit: 'S' }],
   };
   const html = pakbon.render(d, sender);
-  assert.ok(html.includes('<svg') && html.includes('Levering 51') && html.includes('België') && html.includes('PO &lt;1&gt;'));
+  assert.ok(html.includes('<svg') && html.includes('Levering 51') && html.includes('België'));
+  assert.ok(!html.includes('PO &lt;1&gt;') && !html.includes('Omschrijving</dt>'), 'de omschrijving van de order is intern en staat niet op de pakbon');
   assert.ok(html.includes('Track &amp; trace') && html.includes('3SDEVC9031004'));
   assert.ok(!html.includes('deellevering'), 'volledige levering krijgt geen melding');
   const deel = pakbon.render({ ...d, lines: [{ ...d.lines[0], delivered: 1 }] }, sender);
@@ -170,12 +171,12 @@ assert.strictEqual(accounts.get({ id: '9', name: 'Test' }), null);
   // Bundel: meerdere leveringen op één pakbon, regels per order
   const bundel = pakbon.render({
     ...d,
-    bundle: [{ deliveryNumber: 51, salesOrderNumber: 94, description: 'PO 1' }, { deliveryNumber: 52, salesOrderNumber: 95, description: 'PO 2' }],
+    bundle: [{ deliveryNumber: 51, salesOrderNumber: 94, description: 'INTERN-A', yourRef: 'PO 1' }, { deliveryNumber: 52, salesOrderNumber: 95, description: 'INTERN-B' }],
     lines: [{ ...d.lines[0], deliveryNumber: 51 }, { ...d.lines[0], itemCode: 'TWEEDE', deliveryNumber: 52 }],
   }, sender);
   assert.ok(bundel.includes('Leveringen 51 en 52') && bundel.includes('Order 94') && bundel.includes('Order 95') && bundel.includes('94 en 95'));
   assert.ok(bundel.indexOf('Order 95') < bundel.indexOf('TWEEDE'), 'regels staan onder hun eigen order');
-  assert.ok(!bundel.includes('<dt>Omschrijving</dt>'), 'verschillende omschrijvingen staan per order, niet in de kop');
+  assert.ok(!bundel.includes('INTERN-') && bundel.includes('je referentie PO 1'), 'bij een bundel staat per order de referentie van de klant, niet de interne omschrijving');
   assert.ok(bundel.includes('noem ordernummer 94 of 95'));
   // Besteld door, referentie van de klant en de contactregel
   const met = pakbon.render({ ...d, orderedBy: 'Eccholine', orderedByContact: 'An Peeters', yourRef: 'PO-77' }, sender);

@@ -102,7 +102,7 @@ app.get('/api/state', (req, res) => {
     exactConnected: exact.isConnected(),
     dryRun: !cfg.mock && !cfg.exact.writeback,
     senderComplete: cfg.mock || senderComplete,
-    shippedToday: store.todayLog().filter((e) => e.ok).length,
+    shippedToday: shippedToday(),
   });
 });
 
@@ -148,6 +148,7 @@ app.post('/api/nshift-accounts', requireStation, async (req, res) => {
 
 const wrap = (fn) => (req, res) =>
   fn(req, res).catch((err) => {
+    if (err instanceof BundleError) return res.status(409).json({ error: err.message });
     console.error(err);
     res.status(500).json({ error: err.message, source: err.name });
   });
@@ -160,10 +161,23 @@ app.get('/api/find', requireStation, wrap(async (req, res) => {
   // Een getypt of gescand nummer kan een ordernummer of een levernummer zijn, en die reeksen
   // kunnen elkaar overlappen. De inpakker denkt in ordernummers: staat er voor dat ordernummer
   // een levering klaar die nog niet verzonden is, dan gaat die voor.
-  const q = req.query.q;
+  // Meerdere leveringen aangevinkt in het overzicht: één zending voor dezelfde klant en hetzelfde adres.
+  const numbers = numbersOf(req.query.numbers);
+  if (numbers.length > 1) {
+    const details = await loadDeliveries(numbers);
+    const before = details.map((d) => store.bookedBefore(d.deliveryNumber, scope)).find(Boolean);
+    return res.json({
+      delivery: merge(details),
+      bookedBefore: before ? { at: before.at, text: alreadyText(before) } : null,
+      suggestedProfile: suggestProfile(details[0]),
+      others: [],
+      joinable: [],
+    });
+  }
+  const q = numbers.length === 1 ? numbers[0] : req.query.q;
   let found;
   if (req.query.type === 'order') found = await exact.findDeliveries(q, { orderOnly: true });
-  else if (req.query.type === 'delivery') found = await exact.findDeliveries(q, { deliveryOnly: true });
+  else if (req.query.type === 'delivery' || numbers.length === 1) found = await exact.findDeliveries(q, { deliveryOnly: true });
   else {
     const [byDelivery, byOrder] = await Promise.all([
       exact.findDeliveries(q, { deliveryOnly: true }),
@@ -185,6 +199,8 @@ app.get('/api/find', requireStation, wrap(async (req, res) => {
     bookedBefore: before ? { at: before.at, text: alreadyText(before) } : null,
     suggestedProfile: suggestProfile(detail),
     others: found.filter((d) => d.id !== target.id).map((d) => d.deliveryNumber),
+    // Zendingen van vandaag naar hetzelfde adres: daar kan deze levering nog bij.
+    joinable: detail.trackingNumber || before ? [] : joinableFor(detail),
   });
 }));
 
@@ -195,6 +211,94 @@ function suggestProfile(delivery) {
   const mapped = cfg.shippingMethodMap[method.toUpperCase()];
   const byCode = cfg.profiles.find((p) => p.code === method || p.code === mapped);
   return byCode ? { code: byCode.code } : null;
+}
+
+// ---------- bundelen: meerdere leveringen in één zending ----------
+// Kisch verstuurt vaak meerdere orders van één klant in één doos. In Exact blijven het losse
+// goederenleveringen; de terminal boekt er één zending voor en zet op elke levering hetzelfde
+// trackingnummer. Wat bij elkaar hoort staat in het verzendlog: regels met dezelfde "group".
+const MAX_BUNDLE = 12;
+const numbersOf = (v) =>
+  [...new Set((Array.isArray(v) ? v : String(v ?? '').split(/[^0-9]+/)).map((x) => String(x).replace(/\D/g, '')).filter(Boolean))];
+
+class BundleError extends Error {}
+
+// Zelfde klant en zelfde afleveradres? Spaties, punten en hoofdletters tellen niet mee.
+function addressKey(d) {
+  const r = d.receiver || {};
+  return [d.customerCode, r.rawStreet || `${r.street || ''} ${r.houseNo || ''}`, r.zipCode, r.city, r.country]
+    .map((x) => String(x || '').toLowerCase().replace(/[\s.,]/g, ''))
+    .join('|');
+}
+
+async function loadDeliveries(numbers) {
+  if (numbers.length > MAX_BUNDLE) throw new BundleError(`Er kunnen maximaal ${MAX_BUNDLE} leveringen in één zending.`);
+  const details = [];
+  for (const n of numbers) {
+    const found = await exact.findDeliveries(n, { deliveryOnly: true });
+    const head = found.find((d) => String(d.deliveryNumber) === String(n));
+    if (!head) throw new BundleError(`Levering ${n} bestaat niet meer in Exact.`);
+    details.push(await exact.deliveryDetail(head));
+  }
+  const other = details.find((d) => addressKey(d) !== addressKey(details[0]));
+  if (other) {
+    throw new BundleError(`Levering ${details[0].deliveryNumber} en ${other.deliveryNumber} gaan niet naar dezelfde klant op hetzelfde adres. Die kunnen niet in één zending.`);
+  }
+  return details;
+}
+
+// Eén levering van meerdere: kop van de eerste, regels van allemaal (met order- en levernummer erbij).
+function merge(details) {
+  if (details.length === 1) return details[0];
+  const first = details[0];
+  return {
+    ...first,
+    bundle: details.map((d) => ({
+      id: d.id, deliveryNumber: d.deliveryNumber, salesOrderNumber: d.salesOrderNumber, description: d.description,
+      trackingNumber: d.trackingNumber, lineCount: d.lines.length,
+    })),
+    lines: details.flatMap((d) => d.lines.map((l) => ({ ...l, deliveryNumber: d.deliveryNumber, salesOrderNumber: l.salesOrderNumber || d.salesOrderNumber }))),
+    remarks: [...new Set(details.map((d) => (d.remarks || '').trim()).filter(Boolean))].join('\n'),
+    trackingNumber: (details.find((d) => d.trackingNumber) || {}).trackingNumber || '',
+  };
+}
+
+const inScope = (e) => e.division !== undefined && String(e.division) === String(scope.division) && e.env === scope.env;
+
+// Zendingen tellen, niet leveringen: een bundel is één zending.
+function shippedToday() {
+  const ok = store.todayLog().filter((e) => e.ok);
+  return new Set(ok.map((e, i) => e.group || `los-${i}`)).size;
+}
+
+// Alle leveringen die in het verzendlog bij dezelfde zending horen als deze levering.
+function groupOf(deliveryNumber) {
+  const all = store.readLog().filter((e) => e.ok && inScope(e));
+  const mine = all.filter((e) => String(e.deliveryNumber) === String(deliveryNumber) && e.group).pop();
+  if (!mine) return [String(deliveryNumber)];
+  return [...new Set(all.filter((e) => e.group === mine.group).map((e) => String(e.deliveryNumber)))];
+}
+
+// Zendingen van vandaag naar hetzelfde adres waar deze levering nog niet in zit.
+function joinableFor(detail) {
+  const key = addressKey(detail);
+  const groups = new Map();
+  for (const e of store.todayLog()) {
+    if (!e.ok || !inScope(e) || !e.group || e.addressKey !== key) continue;
+    if (!groups.has(e.group)) groups.set(e.group, []);
+    groups.get(e.group).push(e);
+  }
+  return [...groups.entries()]
+    .filter(([, list]) => !list.some((e) => String(e.deliveryNumber) === String(detail.deliveryNumber)))
+    .map(([group, list]) => {
+      const profile = cfg.profiles.find((p) => p.code === list[0].profile) || {};
+      return {
+        group, at: list[0].at, tracking: noCarrier(list[0].tracking) ? '' : list[0].tracking || '',
+        carrier: profile.group || '', service: profile.label || '', pickup: !profile.carrier,
+        deliveryNumbers: [...new Set(list.map((e) => e.deliveryNumber))],
+      };
+    })
+    .reverse();
 }
 
 // ---------- boeken en printen ----------
@@ -222,42 +326,51 @@ async function writeBack(deliveryId, value) {
 const DRY = 'Droogloop: niets teruggeschreven naar Exact';
 
 app.post('/api/ship', requireStation, wrap(async (req, res) => {
-  const key = String((req.body || {}).deliveryNumber ?? '');
-  if (inFlight.has(key)) return res.status(409).json({ error: 'Deze levering wordt op dit moment al geboekt. Wacht even en kijk dan opnieuw.' });
-  inFlight.add(key);
+  const b = req.body || {};
+  const keys = numbersOf(Array.isArray(b.deliveryNumbers) && b.deliveryNumbers.length ? b.deliveryNumbers : [b.deliveryNumber]);
+  if (!keys.length) return res.status(400).json({ error: 'Geen levering opgegeven.' });
+  if (keys.some((k) => inFlight.has(k))) return res.status(409).json({ error: 'Deze levering wordt op dit moment al geboekt. Wacht even en kijk dan opnieuw.' });
+  keys.forEach((k) => inFlight.add(k));
   try {
-    await ship(req, res);
+    await ship(req, res, keys);
   } finally {
-    inFlight.delete(key);
+    keys.forEach((k) => inFlight.delete(k));
   }
 }));
 
-async function ship(req, res) {
+async function ship(req, res, numbers) {
   const t0 = Date.now();
   const steps = [];
   const step = (text) => steps.push({ text, ms: Date.now() - t0 });
   const b = req.body || {};
+  const many = numbers.length > 1;
 
-  const found = await exact.findDeliveries(b.deliveryNumber);
-  const head = found.find((d) => String(d.deliveryNumber) === String(b.deliveryNumber));
-  if (!head) return res.status(404).json({ error: 'Deze levering bestaat niet meer in Exact.' });
-  if (head.trackingNumber && !b.force) {
-    return res.status(409).json({ error: `Deze levering is al verzonden (${head.trackingNumber}).`, alreadyShipped: true });
+  const details = await loadDeliveries(numbers);
+  for (const d of details) {
+    if (d.trackingNumber && !b.force) {
+      return res.status(409).json({ error: `${many ? `Levering ${d.deliveryNumber}` : 'Deze levering'} is al verzonden (${d.trackingNumber}).`, alreadyShipped: true });
+    }
+    // Exact weet niet altijd dat er geboekt is: in een droogloop wordt niets teruggeschreven,
+    // en terugschrijven kan mislukken. Daarom ook het eigen verzendlog nakijken.
+    const before = store.bookedBefore(d.deliveryNumber, scope);
+    if (before && !b.force) return res.status(409).json({ error: (many ? `Levering ${d.deliveryNumber}: ` : '') + alreadyText(before), alreadyShipped: true });
   }
-  // Exact weet niet altijd dat er geboekt is: in een droogloop wordt niets teruggeschreven,
-  // en terugschrijven kan mislukken. Daarom ook het eigen verzendlog nakijken.
-  const before = store.bookedBefore(head.deliveryNumber, scope);
-  if (before && !b.force) return res.status(409).json({ error: alreadyText(before), alreadyShipped: true });
-  const delivery = await exact.deliveryDetail(head);
+  const delivery = merge(details);
+  const key = addressKey(details[0]);
+  const bundle = many ? numbers : undefined;
+  const base = (d) => ({ station: req.station.name, deliveryNumber: d.deliveryNumber, salesOrderNumber: d.salesOrderNumber, customer: d.customerName, customerCode: d.customerCode, addressKey: key, bundle });
 
   const profile = cfg.profiles.find((p) => p.code === b.profile);
   if (!profile) return res.status(400).json({ error: 'Kies een vervoerder.' });
 
   // Afhalen of eigen bezorging: niets boeken, alleen afmelden en de pakbon printen.
   if (!profile.carrier) {
-    step((await writeBack(delivery.id, profile.mark)) ? `Afgemeld in Exact (${profile.done})` : DRY);
-    log({ ok: true, station: req.station.name, deliveryNumber: delivery.deliveryNumber, salesOrderNumber: delivery.salesOrderNumber, profile: profile.code, tracking: profile.mark, customer: delivery.customerName });
-    return res.json({ ok: true, pickup: true, doneLabel: profile.done, steps, deliveryNumber: delivery.deliveryNumber, customer: delivery.customerName });
+    const group = `Z${delivery.deliveryNumber}-${store.attempts(delivery.deliveryNumber) + 1}`;
+    let wrote = false;
+    for (const d of details) wrote = (await writeBack(d.id, profile.mark)) || wrote;
+    step(wrote ? `Afgemeld in Exact (${profile.done})` : DRY);
+    for (const d of details) log({ ok: true, ...base(d), group, profile: profile.code, tracking: profile.mark });
+    return res.json({ ok: true, pickup: true, doneLabel: profile.done, steps, deliveryNumber: delivery.deliveryNumber, deliveryNumbers: numbers, customer: delivery.customerName, shippedToday: shippedToday() });
   }
 
   // Pakketten controleren
@@ -296,7 +409,7 @@ async function ship(req, res) {
   } catch (err) {
     // Het volledige antwoord van nShift bewaren: daar staat de echte oorzaak in.
     const detail = err.detail ? (typeof err.detail === 'string' ? err.detail : JSON.stringify(err.detail)).slice(0, 4000) : '';
-    log({ ok: false, station: req.station.name, deliveryNumber: delivery.deliveryNumber, salesOrderNumber: delivery.salesOrderNumber, reference, profile: profile.code, customer: delivery.customerName, error: err.message, detail });
+    log({ ok: false, ...base(details[0]), reference, profile: profile.code, error: err.message, detail });
     return res.status(422).json({
       error: err.message,
       source: 'nshift',
@@ -312,35 +425,84 @@ async function ship(req, res) {
   const tracking = booked.trackingNumbers.join(', ');
   if (!tracking) store.writeJson(`antwoord-${reference}.json`, booked.raw);
 
-  // Trackingnummer terugschrijven. Lukt dat niet, dan is de zending wel geboekt:
-  // dat melden we duidelijk, zodat het nummer niet verloren gaat.
+  // Trackingnummer terugschrijven, bij een bundel op elke levering. Lukt dat niet, dan is de
+  // zending wel geboekt: dat melden we duidelijk, zodat het nummer niet verloren gaat.
   let exactWarning = '';
-  try {
-    step((await writeBack(delivery.id, tracking || reference)) ? 'Trackingnummer teruggeschreven naar Exact' : DRY);
-  } catch (err) {
+  let wrote = 0;
+  const failed = [];
+  for (const d of details) {
     try {
-      await writeBack(delivery.id, booked.trackingNumbers[0] || reference);
-      step('Trackingnummer teruggeschreven naar Exact');
-    } catch (err2) {
-      exactWarning = `Geboekt, maar het trackingnummer kon niet naar Exact: ${err2.message}`;
+      if (await writeBack(d.id, tracking || reference)) wrote += 1;
+    } catch (err) {
+      try {
+        if (await writeBack(d.id, booked.trackingNumbers[0] || reference)) wrote += 1;
+      } catch (err2) {
+        failed.push(`levering ${d.deliveryNumber}: ${err2.message}`);
+      }
     }
   }
+  if (failed.length) exactWarning = `Geboekt, maar het trackingnummer kon niet naar Exact (${failed.join('; ')}).`;
+  if (wrote) step(many ? `Trackingnummer teruggeschreven naar ${wrote} leveringen in Exact` : 'Trackingnummer teruggeschreven naar Exact');
+  else if (!failed.length) step(DRY);
 
-  log({
-    ok: true, station: req.station.name, deliveryNumber: delivery.deliveryNumber, salesOrderNumber: delivery.salesOrderNumber,
-    reference, profile: profile.code, tracking, trackingUrl: booked.trackingUrl || '', packages: packages.length,
-    weight: totalWeight, customer: delivery.customerName, exactWarning,
-  });
+  // Eén logregel per levering, zodat de controle op dubbel boeken per levering blijft werken.
+  // Colli en gewicht staan alleen op de eerste.
+  details.forEach((d, i) =>
+    log({
+      ok: true, ...base(d), reference, group: reference, profile: profile.code, tracking, trackingUrl: booked.trackingUrl || '',
+      packages: i === 0 ? packages.length : 0, weight: i === 0 ? totalWeight : 0, exactWarning: i === 0 ? exactWarning : '',
+    })
+  );
 
   res.json({
     ok: true, steps, reference, tracking, trackingUrl: booked.trackingUrl,
     noTrackingInResponse: !tracking, exactWarning,
-    deliveryNumber: delivery.deliveryNumber, salesOrderNumber: delivery.salesOrderNumber,
+    deliveryNumber: delivery.deliveryNumber, deliveryNumbers: numbers, salesOrderNumber: delivery.salesOrderNumber,
     customer: delivery.customerName, carrier: profile.group, service: profile.label,
     packages: packages.length, weight: totalWeight,
-    shippedToday: store.todayLog().filter((e) => e.ok).length,
+    shippedToday: shippedToday(),
   });
 }
+
+// Een levering bijvoegen bij een zending die vandaag al geboekt is: zelfde trackingnummer,
+// geen nieuwe boeking en geen nieuw label. De pakbon wordt daarna opnieuw geprint met alles erop.
+app.post('/api/join', requireStation, wrap(async (req, res) => {
+  const b = req.body || {};
+  const [number] = numbersOf([b.deliveryNumber]);
+  if (!number) return res.status(400).json({ error: 'Geen levering opgegeven.' });
+  if (inFlight.has(number)) return res.status(409).json({ error: 'Deze levering wordt op dit moment al geboekt. Wacht even en kijk dan opnieuw.' });
+  inFlight.add(number);
+  try {
+    const t0 = Date.now();
+    const [detail] = await loadDeliveries([number]);
+    if (detail.trackingNumber) return res.status(409).json({ error: `Deze levering is al verzonden (${detail.trackingNumber}).` });
+    const before = store.bookedBefore(detail.deliveryNumber, scope);
+    if (before) return res.status(409).json({ error: alreadyText(before) });
+    const list = store.todayLog().filter((e) => e.ok && inScope(e) && e.group && e.group === String(b.group || ''));
+    if (!list.length) return res.status(404).json({ error: 'Die zending is niet van vandaag. Boek deze levering als nieuwe zending.' });
+    const first = list[0];
+    if (first.addressKey !== addressKey(detail)) return res.status(409).json({ error: 'Die zending gaat naar een andere klant of een ander adres.' });
+    const profile = cfg.profiles.find((p) => p.code === first.profile) || {};
+    const value = first.tracking || first.reference;
+    const wrote = await writeBack(detail.id, value);
+    log({
+      ok: true, added: true, station: req.station.name, deliveryNumber: detail.deliveryNumber, salesOrderNumber: detail.salesOrderNumber,
+      customer: detail.customerName, customerCode: detail.customerCode, addressKey: first.addressKey,
+      reference: first.reference, group: first.group, profile: first.profile, tracking: first.tracking, trackingUrl: first.trackingUrl || '',
+      packages: 0, weight: 0,
+    });
+    res.json({
+      ok: true, joined: true, pickup: !profile.carrier, doneLabel: profile.done,
+      steps: [{ text: wrote ? 'Trackingnummer van de zending op deze levering gezet in Exact' : DRY, ms: Date.now() - t0 }],
+      reference: first.reference, tracking: noCarrier(first.tracking) ? '' : first.tracking,
+      deliveryNumber: detail.deliveryNumber, deliveryNumbers: groupOf(detail.deliveryNumber), joinedAt: first.at,
+      customer: detail.customerName, carrier: profile.group, service: profile.label,
+      shippedToday: shippedToday(),
+    });
+  } finally {
+    inFlight.delete(number);
+  }
+}));
 
 app.post('/api/reprint', requireStation, wrap(async (req, res) => {
   await nshift.reprint(req.station, String(req.body.reference || ''));
@@ -454,10 +616,19 @@ app.get('/pakbon/:number(\\d+).pdf', requireStation, wrap(async (req, res) => {
 
 // ---------- pakbon ----------
 app.get('/pakbon/:number', requireStation, wrap(async (req, res) => {
-  const found = await exact.findDeliveries(req.params.number);
-  const head = found.find((d) => String(d.deliveryNumber) === String(req.params.number));
-  if (!head) return res.status(404).send('Levering niet gevonden.');
-  res.type('html').send(pakbon.render(await exact.deliveryDetail(head), cfg.sender));
+  // Hoort deze levering volgens het verzendlog bij een bundel, dan komt alles op één pakbon.
+  const [number] = numbersOf([req.params.number]);
+  if (!number) return res.status(404).send('Levering niet gevonden.');
+  const numbers = groupOf(number);
+  let details;
+  try {
+    details = await loadDeliveries(numbers.slice(0, MAX_BUNDLE));
+  } catch (err) {
+    if (!(err instanceof BundleError)) throw err;
+    // Bundel niet meer compleet op te halen: dan in elk geval de pakbon van deze levering.
+    try { details = await loadDeliveries([number]); } catch (err2) { return res.status(404).send('Levering niet gevonden.'); }
+  }
+  res.type('html').send(pakbon.render(merge(details), cfg.sender));
 }));
 
 // Voor pagina's die je in de adresbalk opent: wie niet is aangemeld gaat naar het aanmeldscherm.

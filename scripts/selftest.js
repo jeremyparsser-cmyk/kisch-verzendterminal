@@ -167,6 +167,15 @@ assert.strictEqual(accounts.get({ id: '9', name: 'Test' }), null);
   assert.ok(deel.includes('deellevering') && deel.includes('class="short"'));
   const eigen = pakbon.render({ ...d, trackingNumber: 'EIGEN BEZORGING' }, sender);
   assert.ok(eigen.includes('Eigen bezorging') && !eigen.includes('Track &amp; trace'));
+  // Bundel: meerdere leveringen op één pakbon, regels per order
+  const bundel = pakbon.render({
+    ...d,
+    bundle: [{ deliveryNumber: 51, salesOrderNumber: 94, description: 'PO 1' }, { deliveryNumber: 52, salesOrderNumber: 95, description: 'PO 2' }],
+    lines: [{ ...d.lines[0], deliveryNumber: 51 }, { ...d.lines[0], itemCode: 'TWEEDE', deliveryNumber: 52 }],
+  }, sender);
+  assert.ok(bundel.includes('Leveringen 51 en 52') && bundel.includes('Order 94') && bundel.includes('Order 95') && bundel.includes('94 en 95'));
+  assert.ok(bundel.indexOf('Order 95') < bundel.indexOf('TWEEDE'), 'regels staan onder hun eigen order');
+  assert.ok(!bundel.includes('<dt>Referentie</dt>'), 'verschillende referenties staan per order, niet in de kop');
 }
 // Pakbon als pdf: geldig bestand, ook met veel regels en vreemde tekens
 {

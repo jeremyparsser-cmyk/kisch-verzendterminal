@@ -124,6 +124,20 @@ table.list tbody tr.new td{background:#FFF9E0}
 table.list td.num{font:600 15px var(--sans);color:var(--purple);white-space:nowrap}
 table.list td.sec{color:var(--muted);white-space:nowrap}
 table.list tr.group td{background:var(--field);font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding-top:10px;padding-bottom:10px;border-top:1px solid var(--line)}
+table.list td.chk,table.list th.chk{width:44px;padding-right:0;text-align:center}
+table.list td.chk input{width:20px;height:20px;accent-color:var(--purple);cursor:pointer}
+table.list td.chk input:disabled{opacity:.25;cursor:not-allowed}
+table.list tbody tr.picked td{background:#F1EFFA}
+.selbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;padding:12px 22px;background:var(--purple);color:#fff;font-size:14px}
+.selbar b{font-weight:600}
+.selbar .go{min-height:40px;padding:0 20px;border-radius:999px;border:0;background:var(--yellow);color:var(--purple);font-weight:700;font-size:14px}
+.selbar .go:disabled{opacity:.45}
+.selbar .clear{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff;font-weight:600;font-size:13px}
+.tag.same{background:#ECEBF7;color:var(--blue)}
+tr.grp td{background:var(--field);font-weight:600;font-size:13px}
+tr.grp td span{font-weight:400;color:var(--muted)}
+.joinbox{border-radius:12px;padding:14px 16px;background:#F1EFFA;font-size:14px;line-height:1.45}
+.joinbox button{margin-top:10px;min-height:44px}
 .tag{display:inline-block;font:600 12px var(--sans);padding:2px 8px;border-radius:999px;background:var(--amber-soft);color:var(--amber);margin-left:8px;vertical-align:middle}
 .back{background:none;border:0;color:var(--purple);font-weight:600;padding:0;min-height:44px;display:inline-flex;align-items:center;gap:8px}
 
@@ -159,7 +173,7 @@ const kg = (n) => n.toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumF
 const qty = (n) => Number(n).toLocaleString('nl-NL');
 const app = $('#app');
 
-let S = { known: null, fresh: new Set(), showOlder: false, openAt: null, state: null, delivery: null, profile: null, boxes: [], open: [], busy: false, lastScan: '', manual: false, exactProfile: null, reason: '', booked: null, already: '' };
+let S = { sel: new Set(), joinable: [], known: null, fresh: new Set(), showOlder: false, openAt: null, state: null, delivery: null, profile: null, boxes: [], open: [], busy: false, lastScan: '', manual: false, exactProfile: null, reason: '', booked: null, already: '' };
 
 // Huisregel voor de vervoerder. Eén doos: PostNL. Twee of meer colli, een pallet
 // of een bundel: Parts Express. Een leveringswijze uit Exact of een keuze van de
@@ -266,16 +280,23 @@ function listHtml() {
   const now = rows.filter((o) => (o.created || '').slice(0, 10) === today());
   const older = rows.filter((o) => (o.created || '').slice(0, 10) !== today());
   const shownOlder = S.showOlder ? older : older.slice(0, 5);
-  const tr = (o) => `<tr class="item ${S.fresh.has(o.deliveryNumber) ? 'new' : ''}" tabindex="0" role="button" data-open="${esc(o.deliveryNumber)}" aria-label="Open levering ${esc(o.deliveryNumber)} van ${esc(o.customerName)}">
+  // Bundelen: vink leveringen van dezelfde klant aan en verzend ze als één zending.
+  S.sel = new Set([...S.sel].filter((n) => rows.some((o) => String(o.deliveryNumber) === n)));
+  const picked = rows.filter((o) => S.sel.has(String(o.deliveryNumber)));
+  const selCustomer = picked.length ? picked[0].customerCode : null;
+  const perCustomer = {};
+  for (const o of rows) perCustomer[o.customerCode] = (perCustomer[o.customerCode] || 0) + 1;
+  const tr = (o) => `<tr class="item ${S.fresh.has(o.deliveryNumber) ? 'new' : ''} ${S.sel.has(String(o.deliveryNumber)) ? 'picked' : ''}" tabindex="0" role="button" data-open="${esc(o.deliveryNumber)}" aria-label="Open levering ${esc(o.deliveryNumber)} van ${esc(o.customerName)}">
+      <td class="chk"><input type="checkbox" data-sel="${esc(o.deliveryNumber)}" ${S.sel.has(String(o.deliveryNumber)) ? 'checked' : ''} ${selCustomer !== null && o.customerCode !== selCustomer ? 'disabled title="Andere klant: kan niet in dezelfde zending"' : ''} aria-label="Levering ${esc(o.deliveryNumber)} aanvinken om samen te verzenden"></td>
       <td class="num">${esc((o.salesOrderNumbers || []).join(', ') || '—')}</td>
       <td class="sec">${esc(o.deliveryNumber)}</td>
-      <td><b>${esc(o.customerName)}</b>${o.partial ? '<span class="tag">Deellevering</span>' : ''}<div class="muted" style="font-size:13px">${esc(o.customerCode)}</div></td>
+      <td><b>${esc(o.customerName)}</b>${o.partial ? '<span class="tag">Deellevering</span>' : ''}${perCustomer[o.customerCode] > 1 ? `<span class="tag same">${perCustomer[o.customerCode]} leveringen klaar</span>` : ''}<div class="muted" style="font-size:13px">${esc(o.customerCode)}</div></td>
       <td>${esc(o.description) || '<span class="muted">—</span>'}</td>
       <td class="r" style="white-space:nowrap">${o.lineCount == null ? '' : `${o.lineCount} ${o.lineCount === 1 ? 'regel' : 'regels'}<div class="muted" style="font-size:13px">${qty(o.units)} stuks</div>`}</td>
       <td style="white-space:nowrap"><b>${esc(when(o.created))}</b></td>
       <td>${esc(o.pickedBy)}</td>
     </tr>`;
-  const group = (label, n) => `<tr class="group"><td colspan="7">${label} · ${n}</td></tr>`;
+  const group = (label, n) => `<tr class="group"><td colspan="8">${label} · ${n}</td></tr>`;
   return `
     <div class="card" style="overflow:hidden">
       <div class="listhead">
@@ -286,10 +307,14 @@ function listHtml() {
         </div>
       </div>
       ${S.openError ? `<div class="msg" style="padding:14px 22px">${esc(S.openError)}</div>` : ''}
+      ${picked.length ? `<div class="selbar" role="status">
+        <div><b>${picked.length} ${picked.length === 1 ? 'levering' : 'leveringen'} aangevinkt</b> · ${esc(picked[0].customerName)}${picked.length === 1 ? ' · vink er nog een van deze klant aan om ze samen te verzenden' : ' · één zending, één pakbon'}</div>
+        <div style="display:flex;gap:8px"><button type="button" class="clear" id="selClear">Wissen</button><button type="button" class="go" id="selGo" ${picked.length < 2 ? 'disabled' : ''}>Samen verzenden</button></div>
+      </div>` : ''}
       ${rows.length ? `<div class="tablewrap"><table class="list">
-        <thead><tr><th>Order</th><th>Levering</th><th>Klant</th><th>Omschrijving</th><th class="r">Inhoud</th><th>Gepickt</th><th>Door</th></tr></thead>
+        <thead><tr><th class="chk"><span class="sr" style="position:absolute;left:-9999px">Aanvinken</span></th><th>Order</th><th>Levering</th><th>Klant</th><th>Omschrijving</th><th class="r">Inhoud</th><th>Gepickt</th><th>Door</th></tr></thead>
         <tbody>
-          ${now.length ? group('Vandaag', now.length) + now.map(tr).join('') : group('Vandaag', 0) + '<tr><td colspan="7" class="muted" style="padding:18px 22px">Vandaag is er nog niets gepickt dat klaarstaat.</td></tr>'}
+          ${now.length ? group('Vandaag', now.length) + now.map(tr).join('') : group('Vandaag', 0) + '<tr><td colspan="8" class="muted" style="padding:18px 22px">Vandaag is er nog niets gepickt dat klaarstaat.</td></tr>'}
           ${older.length ? group('Eerder', older.length) + shownOlder.map(tr).join('') : ''}
         </tbody></table></div>
         ${older.length > shownOlder.length ? `<div style="padding:12px 22px;border-top:1px solid var(--soft)"><button type="button" class="small" id="older">Toon alle ${older.length} oudere leveringen</button></div>` : ''}`
@@ -304,6 +329,17 @@ function renderList() {
     r.onclick = () => find(r.dataset.open, 'delivery');
     r.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); find(r.dataset.open, 'delivery'); } };
   });
+  el.querySelectorAll('td.chk').forEach((td) => {
+    // Het vinkje opent de levering niet.
+    td.onclick = (e) => e.stopPropagation();
+    td.onkeydown = (e) => e.stopPropagation();
+  });
+  el.querySelectorAll('[data-sel]').forEach((c) => (c.onchange = () => {
+    c.checked ? S.sel.add(c.dataset.sel) : S.sel.delete(c.dataset.sel);
+    renderList();
+  }));
+  if ($('#selClear')) $('#selClear').onclick = () => { S.sel.clear(); renderList(); };
+  if ($('#selGo')) $('#selGo').onclick = () => findBundle([...S.sel]);
   $('#refresh').onclick = async () => { await loadOpen(); renderList(); };
   if ($('#older')) $('#older').onclick = () => { S.showOlder = true; renderList(); };
 }
@@ -362,9 +398,9 @@ function orderHtml(d) {
     <div class="card pad">
       <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start">
         <div>
-          <div class="eyebrow">Levering</div>
-          <div class="big">${esc(d.deliveryNumber)}</div>
-          <div class="muted" style="font-size:14px;margin-top:4px">${d.salesOrderNumber ? `Verkooporder <span class="mono" style="color:var(--ink)">${esc(d.salesOrderNumber)}</span>` : ''}${d.pickedBy ? ` · gepickt door ${esc(d.pickedBy)}` : ''}</div>
+          <div class="eyebrow">${d.bundle ? `Bundel · ${d.bundle.length} leveringen in één zending` : 'Levering'}</div>
+          <div class="big">${d.bundle ? d.bundle.map((b) => esc(b.deliveryNumber)).join(' + ') : esc(d.deliveryNumber)}</div>
+          <div class="muted" style="font-size:14px;margin-top:4px">${d.bundle ? `Verkooporders <span class="mono" style="color:var(--ink)">${d.bundle.map((b) => esc(b.salesOrderNumber)).join(', ')}</span>` : d.salesOrderNumber ? `Verkooporder <span class="mono" style="color:var(--ink)">${esc(d.salesOrderNumber)}</span>` : ''}${d.pickedBy && !d.bundle ? ` · gepickt door ${esc(d.pickedBy)}` : ''}</div>
         </div>
         <div class="pill ${complete ? '' : 'warn'}">${complete ? ICON.check + 'Volledig gepickt' : 'Deellevering'}</div>
       </div>
@@ -379,7 +415,7 @@ function orderHtml(d) {
       <div style="padding:16px 22px;font-weight:600;border-bottom:1px solid var(--line)">Regels <span class="muted" style="font-weight:400">· ${d.lines.length} ${d.lines.length === 1 ? 'artikel' : 'artikelen'}, ${qty(total)} stuks</span></div>
       <div class="tablewrap"><table>
         <thead><tr><th>Artikel</th><th>Omschrijving</th><th>Locatie</th><th class="r">Besteld</th><th class="r">Gepickt</th></tr></thead>
-        <tbody>${d.lines.map((l) => `<tr><td class="mono">${esc(l.itemCode)}</td><td>${esc(l.description)}</td><td class="mono muted">${esc(l.location) || '—'}</td><td class="r">${qty(l.ordered)}</td><td class="r ${Number(l.delivered) >= Number(l.ordered) ? 'ok' : 'short'}">${qty(l.delivered)}</td></tr>`).join('')}</tbody>
+        <tbody>${d.lines.map((l, i) => `${d.bundle && (i === 0 || d.lines[i - 1].deliveryNumber !== l.deliveryNumber) ? `<tr class="grp"><td colspan="5">Order ${esc(l.salesOrderNumber)} <span>· levering ${esc(l.deliveryNumber)}${(d.bundle.find((b) => b.deliveryNumber === l.deliveryNumber) || {}).description ? ` · ${esc(d.bundle.find((b) => b.deliveryNumber === l.deliveryNumber).description)}` : ''}</span></td></tr>` : ''}<tr><td class="mono">${esc(l.itemCode)}</td><td>${esc(l.description)}</td><td class="mono muted">${esc(l.location) || '—'}</td><td class="r">${qty(l.ordered)}</td><td class="r ${Number(l.delivered) >= Number(l.ordered) ? 'ok' : 'short'}">${qty(l.delivered)}</td></tr>`).join('')}</tbody>
       </table></div>
     </div>`;
 }
@@ -392,7 +428,8 @@ function shipHtml(d) {
   const totalW = S.boxes.reduce((s, b) => s + (parseFloat(String(b.weight).replace(',', '.')) || 0), 0);
   return `
     <div class="card pad">
-      <div><div class="h2">Verzending</div>${S.reason ? `<div class="muted" style="font-size:14px;margin-top:4px">${S.manual ? 'Zelf gekozen' : `Voorstel op basis van: ${esc(S.reason)}`}</div>` : ''}</div>
+      ${(S.joinable || []).map((j) => `<div class="joinbox"><b>Vandaag is er al een zending voor deze klant.</b><br>${esc(clock(j.at))} · ${j.pickup ? esc(j.service) : `${esc(j.carrier)} ${esc(j.service)}`} · ${j.deliveryNumbers.length === 1 ? 'levering' : 'leveringen'} ${esc(j.deliveryNumbers.join(', '))}${j.tracking ? ` · <span class="mono">${esc(j.tracking)}</span>` : ''}<br><span class="muted">Past deze levering nog in dezelfde doos? Dan krijgt hij hetzelfde trackingnummer en komt er een nieuwe pakbon met alles erop. Er komt geen nieuw label.</span><br><button type="button" class="secondary" data-join="${esc(j.group)}">Bijvoegen bij deze zending</button></div>`).join('')}
+      <div><div class="h2">${(S.joinable || []).length ? 'Of als nieuwe zending' : 'Verzending'}</div>${S.reason ? `<div class="muted" style="font-size:14px;margin-top:4px">${S.manual ? 'Zelf gekozen' : `Voorstel op basis van: ${esc(S.reason)}`}</div>` : ''}</div>
       <div>
         <div class="sub" style="margin-bottom:8px" id="lblCarrier">Vervoerder</div>
         <div class="seg" role="group" aria-labelledby="lblCarrier">${groups.map((g) => `<button type="button" data-group="${esc(g)}" aria-pressed="${g === cur.group}">${esc(g)}</button>`).join('')}</div>
@@ -438,6 +475,7 @@ function bindShip() {
     };
     el.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); const n = app.querySelector(`[data-weight="${Number(el.dataset.weight) + 1}"]`); n ? n.focus() : $('#go').focus(); } };
   });
+  app.querySelectorAll('[data-join]').forEach((b) => (b.onclick = () => join(b.dataset.join)));
   $('#go').onclick = () => ship();
   if ($('#force')) $('#force').onclick = () => ship(S.overrides || undefined, true);
   if (!S.busy) focusWeight(0);
@@ -446,11 +484,16 @@ const focusWeight = (i) => { const el = app.querySelector(`[data-weight="${i}"]`
 
 document.addEventListener('keydown', (e) => { if (e.key === 'F9' && $('#go') && !S.busy) { e.preventDefault(); ship(); } });
 
+// Aangevinkte leveringen als één zending openen.
+function findBundle(numbers) { return find(numbers.join(','), 'bundle'); }
+
 async function find(q, type = '') {
-  S.lastScan = q;
+  if (type !== 'bundle') S.lastScan = q;
   try {
-    const r = await api('/api/find?q=' + encodeURIComponent(q) + (type ? '&type=' + type : ''));
+    const r = await api(type === 'bundle' ? '/api/find?numbers=' + encodeURIComponent(q) : '/api/find?q=' + encodeURIComponent(q) + (type ? '&type=' + type : ''));
     S.delivery = r.delivery;
+    S.joinable = r.joinable || [];
+    S.sel.clear();
     S.boxes = [{ type: 'M', weight: '' }];
     S.manual = false; S.exactProfile = r.suggestedProfile ? r.suggestedProfile.code : null;
     S.booked = r.bookedBefore || null; S.already = '';
@@ -473,7 +516,7 @@ async function ship(overrides, force) {
   }
   S.busy = true; if ($('#go')) { $('#go').disabled = true; }
   try {
-    const r = await api('/api/ship', { deliveryNumber: S.delivery.deliveryNumber, profile: S.profile, packages: S.boxes, receiver: overrides || undefined, force: force || undefined });
+    const r = await api('/api/ship', { deliveryNumber: S.delivery.deliveryNumber, deliveryNumbers: S.delivery.bundle ? S.delivery.bundle.map((b) => b.deliveryNumber) : undefined, profile: S.profile, packages: S.boxes, receiver: overrides || undefined, force: force || undefined });
     S.busy = false; S.already = '';
     $('#today').textContent = r.shippedToday ?? $('#today').textContent;
     viewDone(r);
@@ -488,6 +531,25 @@ async function ship(overrides, force) {
   }
 }
 
+// Een levering bijvoegen bij een zending die vandaag al geboekt is.
+async function join(group) {
+  if (S.busy || !S.delivery) return;
+  S.busy = true;
+  try {
+    const r = await api('/api/join', { deliveryNumber: S.delivery.deliveryNumber, group });
+    S.busy = false;
+    viewDone(r);
+    printPakbon(S.delivery.deliveryNumber);
+    loadOpen();
+  } catch (err) {
+    S.busy = false;
+    viewMain(err.message);
+  }
+}
+
+const clock = (iso) => new Date(iso).toLocaleTimeString('nl-NL', { timeZone: 'Europe/Amsterdam', hour: '2-digit', minute: '2-digit' });
+const andList = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} en ${xs[xs.length - 1]}` : String(xs[0] ?? ''));
+
 function printPakbon(number) {
   const f = $('#printframe');
   f.hidden = false; f.style.cssText = 'position:fixed;width:0;height:0;border:0;visibility:hidden';
@@ -497,13 +559,16 @@ function printPakbon(number) {
 // ---------- klaar ----------
 function viewDone(r) {
   const d = S.delivery;
+  const many = !r.joined && (r.deliveryNumbers || []).length > 1;
   app.innerHTML = `
     <div class="result">
       <div class="card hero">
         <div class="badge" style="color:var(--green)"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></div>
         <div style="flex:1 1 360px;min-width:0">
-          <h1>${r.pickup ? `Levering ${esc(r.deliveryNumber)} is afgemeld` : `Levering ${esc(r.deliveryNumber)} is verzonden`}</h1>
-          <div class="muted" style="margin-top:6px;font-size:15px">${esc(r.customer)}${r.pickup ? ` · ${esc(r.doneLabel || 'afgehaald')}` : ` · ${esc(r.carrier)} ${esc(r.service)} · ${r.packages} colli · ${kg(r.weight)}`}</div>
+          <h1>${r.joined ? `Levering ${esc(r.deliveryNumber)} is bijgevoegd bij de zending van ${esc(clock(r.joinedAt))}`
+            : many ? `Leveringen ${esc(andList(r.deliveryNumbers))} zijn ${r.pickup ? 'afgemeld' : 'verzonden als één zending'}`
+            : r.pickup ? `Levering ${esc(r.deliveryNumber)} is afgemeld` : `Levering ${esc(r.deliveryNumber)} is verzonden`}</h1>
+          <div class="muted" style="margin-top:6px;font-size:15px">${esc(r.customer)}${r.joined ? ` · nu samen: ${esc(andList(r.deliveryNumbers))} · geen nieuw label` : r.pickup ? ` · ${esc(r.doneLabel || 'afgehaald')}` : ` · ${esc(r.carrier)} ${esc(r.service)} · ${r.packages} colli · ${kg(r.weight)}`}</div>
         </div>
         ${r.tracking ? `<div style="text-align:right"><div class="sub">Track &amp; trace</div><div class="mono" style="font-size:20px;font-weight:600;margin-top:2px">${esc(r.tracking)}</div></div>` : ''}
       </div>
@@ -511,11 +576,11 @@ function viewDone(r) {
       ${r.noTrackingInResponse ? `<div class="banner"><b>Let op:</b> nShift gaf geen trackingnummer terug. De zending is wel geboekt onder referentie ${esc(r.reference)}.</div>` : ''}
       <div class="card steps">
         ${r.steps.map((s) => `<div><span style="color:var(--green)">${ICON.check}</span><span class="t">${esc(s.text)}</span><span class="mono muted" style="font-size:14px">${(s.ms / 1000).toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s</span></div>`).join('')}
-        <div><span style="color:var(--green)">${ICON.check}</span><span class="t">Pakbon naar de printer gestuurd</span><span></span></div>
+        <div><span style="color:var(--green)">${ICON.check}</span><span class="t">${many || r.joined ? 'Eén pakbon met alle orders naar de printer gestuurd' : 'Pakbon naar de printer gestuurd'}</span><span></span></div>
       </div>
       <div class="row">
         <button class="primary" id="next">Volgende levering</button>
-        ${r.pickup ? '' : '<button class="secondary" id="relabel">Herdruk label</button>'}
+        ${r.pickup || r.joined ? '' : '<button class="secondary" id="relabel">Herdruk label</button>'}
         <button class="secondary" id="repak">Herdruk pakbon</button>
       </div>
       <div class="msg" id="doneMsg" role="status" style="color:var(--muted)"></div>

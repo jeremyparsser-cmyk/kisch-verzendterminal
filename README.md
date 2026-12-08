@@ -80,6 +80,16 @@ Alles staat in `data/verzendlog.jsonl`, ook mislukte pogingen.
 
 **Verzonden** rechtsboven (`/verzonden.html`) zoekt in het hele verzendlog op levernummer, ordernummer, referentie, trackingnummer of klantnaam. Zonder zoekterm staan de laatste 100 regels er, nieuwste eerst, ook mislukte pogingen. Per regel kun je het label en de pakbon herdrukken. Regels met het label `proef` zijn geboekt in een andere administratie of nShift-omgeving dan de terminal nu gebruikt; die kun je niet herdrukken.
 
+## Bundelen: meerdere leveringen in één zending
+
+Kisch verstuurt vaak meerdere orders van één klant in één doos.
+
+- **Samen verzenden**: vink in "Te verzenden" de leveringen aan en klik op **Samen verzenden**. Alleen leveringen van dezelfde klant naar hetzelfde adres gaan samen (maximaal 12). Er komt één boeking bij de vervoerder, één label per doos en één pakbon met de regels per order. In Exact blijven het losse goederenleveringen; ze krijgen allemaal hetzelfde trackingnummer.
+- **Bijvoegen**: open je een levering van een klant waarvoor vandaag al een zending is geboekt, dan staat er **Bijvoegen bij deze zending**. De levering krijgt hetzelfde trackingnummer, er wordt niets opnieuw geboekt en er komt geen nieuw label. De pakbon wordt opnieuw geprint met alles erop.
+- Wat bij elkaar hoort staat in het verzendlog: regels met dezelfde `group` (bij een vervoerder is dat de referentie, bijvoorbeeld `GL51`). `/pakbon/<levernummer>` zet alle leveringen van die groep op één pakbon. De teller "Vandaag verzonden" telt zendingen, geen leveringen.
+- Nog niet gebundeld: de pdf-pakbon bij de klantmail (`lib/pakbon-pdf.js`).
+- In de testmodus hebben 90001 en 90005 dezelfde klant en hetzelfde adres.
+
 ## Track & trace-mail naar de klant (sjabloon; versturen volgt)
 
 BizBloqs verstuurt nu de track & trace-mail. Na de overstap doet de terminal dat zelf. Tot nu toe is alleen het sjabloon gebouwd: **er wordt nog niets verstuurd**.

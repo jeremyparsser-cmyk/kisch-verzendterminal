@@ -175,7 +175,14 @@ assert.strictEqual(accounts.get({ id: '9', name: 'Test' }), null);
   }, sender);
   assert.ok(bundel.includes('Leveringen 51 en 52') && bundel.includes('Order 94') && bundel.includes('Order 95') && bundel.includes('94 en 95'));
   assert.ok(bundel.indexOf('Order 95') < bundel.indexOf('TWEEDE'), 'regels staan onder hun eigen order');
-  assert.ok(!bundel.includes('<dt>Referentie</dt>'), 'verschillende referenties staan per order, niet in de kop');
+  assert.ok(!bundel.includes('<dt>Omschrijving</dt>'), 'verschillende omschrijvingen staan per order, niet in de kop');
+  assert.ok(bundel.includes('noem ordernummer 94 of 95'));
+  // Besteld door, referentie van de klant en de contactregel
+  const met = pakbon.render({ ...d, orderedBy: 'Eccholine', orderedByContact: 'An Peeters', yourRef: 'PO-77' }, sender);
+  assert.ok(met.includes('<dt>Besteld door</dt><dd>An Peeters</dd>') && met.includes('<dt>Je referentie</dt><dd>PO-77</dd>'));
+  assert.ok(pakbon.render({ ...d, orderedBy: 'Inkoopcombinatie Zuid', orderedByContact: 'An Peeters' }, sender).includes('An Peeters, Inkoopcombinatie Zuid'));
+  assert.ok(!html.includes('Besteld door'), 'zonder gegevens van de order geen lege regel');
+  assert.ok(html.includes('info@kisch.nl') && html.includes('020-6629398') && html.includes('noem ordernummer 94') && html.includes('vitiq-logo.png'));
 }
 // Pakbon als pdf: geldig bestand, ook met veel regels en vreemde tekens
 {

@@ -95,7 +95,7 @@ app.get('/api/state', (req, res) => {
     loginNeeded,
     station: st ? { id: st.id, name: st.name } : null,
     stations: cfg.stations.map((s) => ({ id: s.id, name: s.name })),
-    profiles: cfg.profiles.map(({ code, group, label, countries }) => ({ code, group, label, countries })),
+    profiles: cfg.profiles.map(({ code, group, label, countries, carrier }) => ({ code, group, label, countries, carrier: Boolean(carrier) })),
     defaultProfile: cfg.defaultProfile,
     packageTypes: cfg.packageTypes.map(({ code, label, kind }) => ({ code, label, kind })),
     carrierRule: cfg.carrierRule,
@@ -191,14 +191,20 @@ app.get('/api/find', requireStation, wrap(async (req, res) => {
 // Staat er in Exact een leveringswijze die gelijk is aan een profielcode, dan gaat
 // die voor. Anders kiest het scherm op basis van de huisregel (aantal en soort colli).
 function suggestProfile(delivery) {
-  const byCode = cfg.profiles.find((p) => p.code === delivery.shippingMethodCode);
+  const method = String(delivery.shippingMethodCode || '').trim();
+  const mapped = cfg.shippingMethodMap[method.toUpperCase()];
+  const byCode = cfg.profiles.find((p) => p.code === method || p.code === mapped);
   return byCode ? { code: byCode.code } : null;
 }
 
 // ---------- boeken en printen ----------
 
+// Afhalen en eigen bezorging gaan zonder vervoerder. In het trackingveld staat dan een vaste tekst.
+const noCarrier = (tracking) => cfg.profiles.find((p) => !p.carrier && p.mark === tracking) || null;
+
 function alreadyText(e) {
-  if (e.tracking === 'AFGEHAALD') return `Deze levering is op ${when(e.at)} al afgemeld als afgehaald.`;
+  const nc = noCarrier(e.tracking);
+  if (nc) return `Deze levering is op ${when(e.at)} al afgemeld (${nc.done}).`;
   return `Deze levering is op ${when(e.at)} al geboekt (${e.tracking || e.reference}).`;
 }
 
@@ -247,11 +253,11 @@ async function ship(req, res) {
   const profile = cfg.profiles.find((p) => p.code === b.profile);
   if (!profile) return res.status(400).json({ error: 'Kies een vervoerder.' });
 
-  // Afhalen: niets boeken, alleen afmelden en de pakbon printen.
+  // Afhalen of eigen bezorging: niets boeken, alleen afmelden en de pakbon printen.
   if (!profile.carrier) {
-    step((await writeBack(delivery.id, 'AFGEHAALD')) ? 'Afgemeld als afgehaald in Exact' : DRY);
-    log({ ok: true, station: req.station.name, deliveryNumber: delivery.deliveryNumber, salesOrderNumber: delivery.salesOrderNumber, profile: profile.code, tracking: 'AFGEHAALD', customer: delivery.customerName });
-    return res.json({ ok: true, pickup: true, steps, deliveryNumber: delivery.deliveryNumber, customer: delivery.customerName });
+    step((await writeBack(delivery.id, profile.mark)) ? `Afgemeld in Exact (${profile.done})` : DRY);
+    log({ ok: true, station: req.station.name, deliveryNumber: delivery.deliveryNumber, salesOrderNumber: delivery.salesOrderNumber, profile: profile.code, tracking: profile.mark, customer: delivery.customerName });
+    return res.json({ ok: true, pickup: true, doneLabel: profile.done, steps, deliveryNumber: delivery.deliveryNumber, customer: delivery.customerName });
   }
 
   // Pakketten controleren
@@ -359,7 +365,7 @@ app.get('/api/history', requireStation, (req, res) => {
     total: rows.length,
     rows: rows.slice(0, 100).map((e) => ({
       at: e.at, ok: Boolean(e.ok), station: e.station || '', deliveryNumber: e.deliveryNumber, salesOrderNumber: e.salesOrderNumber || null,
-      reference: e.reference || '', service: label(e.profile), pickup: e.tracking === 'AFGEHAALD', tracking: e.tracking || '',
+      reference: e.reference || '', service: label(e.profile), pickup: Boolean(noCarrier(e.tracking)), tracking: e.tracking || '',
       trackingUrl: /^https:\/\//.test(e.trackingUrl || '') ? e.trackingUrl : '',
       packages: e.packages || null, weight: e.weight || null, customer: e.customer || '', error: e.ok ? '' : e.error || '',
       // Herdrukken kan alleen voor boekingen in de administratie en nShift-omgeving van nu.
@@ -367,6 +373,42 @@ app.get('/api/history', requireStation, (req, res) => {
     })),
   });
 });
+
+// ---------- TIJDELIJK: onderzoek in de demo ----------
+// "Definitief maken" in de Exact-app zet een order op gepickt, maar maakt geen goederenlevering.
+// Proef: kan de terminal die levering zelf maken, en neemt Exact dan de gepickte aantallen en
+// locaties over? Deze twee adressen werken alleen in de demo-administratie.
+const DEMO_ONLY = () => environment !== 'productie' && String(cfg.exact.division) === '2045914';
+
+app.get('/api/_exact', requireStation, wrap(async (req, res) => {
+  if (!DEMO_ONLY()) return res.status(404).end();
+  const p = String(req.query.p || '');
+  if (!/^(salesorder|inventory|logistics)\/[A-Za-z]+$/.test(p)) return res.status(400).json({ error: 'Onbekend pad.' });
+  const qs = new URLSearchParams();
+  for (const [short, name] of [['f', '$filter'], ['s', '$select'], ['t', '$top'], ['o', '$orderby']]) {
+    if (req.query[short]) qs.set(name, String(req.query[short]).slice(0, 400));
+  }
+  res.json(await exact.raw(`${p}?${qs}`));
+}));
+
+app.post('/api/_deliver', requireStation, wrap(async (req, res) => {
+  if (!DEMO_ONLY()) return res.status(404).end();
+  const b = req.body || {};
+  const found = await exact.salesOrder(b.orderNumber);
+  if (!found) return res.status(404).json({ error: 'Order niet gevonden.' });
+  const lines = found.lines
+    .map((l) => ({ SalesOrderLineID: l.ID, QuantityDelivered: Number(l.Quantity) - Number(l.QuantityDelivered || 0) }))
+    .filter((l) => l.QuantityDelivered > 0);
+  if (!lines.length) return res.status(409).json({ error: 'Er staat niets meer open op deze order.' });
+  if (b.dryRun) return res.json({ dryRun: true, lines });
+  try {
+    const created = await exact.createDelivery(lines, { description: found.order.Description });
+    console.log(`Proef: levering ${created.DeliveryNumber} aangemaakt voor order ${found.order.OrderNumber} door ${req.station.name}`);
+    res.json({ ok: true, deliveryNumber: created.DeliveryNumber, entryId: created.EntryID });
+  } catch (err) {
+    res.status(422).json({ error: err.message, detail: String(err.detail || '').slice(0, 1500) });
+  }
+}));
 
 // ---------- track & trace-mail: sjabloon en voorbeeld ----------
 // Er wordt hier niets verstuurd. Deze adressen bewaren het sjabloon en maken een voorbeeld.
@@ -411,7 +453,8 @@ app.post('/api/mail-preview', requireStation, wrap(async (req, res) => {
     const delivery = await exact.deliveryDetail(head);
     const booked = store.bookedBefore(delivery.deliveryNumber, scope);
     const profile = cfg.profiles.find((p) => p.code === (booked && booked.profile));
-    const tracking = booked && booked.tracking && booked.tracking !== 'AFGEHAALD' ? booked.tracking.split(', ') : delivery.trackingNumber ? delivery.trackingNumber.split(', ') : [];
+    const real = (t) => (t && !noCarrier(t) ? t.split(', ') : null);
+    const tracking = real(booked && booked.tracking) || real(delivery.trackingNumber) || [];
     data = {
       delivery,
       carrier: profile ? profile.group : '',
@@ -441,7 +484,7 @@ app.get('/pakbon/:number(\\d+).pdf', requireStation, wrap(async (req, res) => {
   if (!head) return res.status(404).send('Levering niet gevonden.');
   const delivery = await exact.deliveryDetail(head);
   const booked = store.bookedBefore(delivery.deliveryNumber, scope);
-  const trackingNumbers = booked && booked.tracking && booked.tracking !== 'AFGEHAALD' ? booked.tracking.split(', ') : [];
+  const trackingNumbers = booked && booked.tracking && !noCarrier(booked.tracking) ? booked.tracking.split(', ') : [];
   sendPdf(res, `Pakbon ${delivery.deliveryNumber}.pdf`, await pakbonPdf.build(delivery, cfg.sender, { trackingNumbers }));
 }));
 

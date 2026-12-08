@@ -5,17 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Verzendterminal</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
   --bg:#F3F3EF; --card:#FFFFFF; --ink:#15171A; --muted:#5A5F66; --line:#D9DAD4; --soft:#ECECE7; --field:#FAFAF8;
   --blue:#1D4ED8; --blue-soft:#EEF3FD; --green:#17663F; --green-soft:#E8F3EC; --red:#B42318; --red-soft:#FDF3F2;
   --amber:#8A4B00; --amber-soft:#FFF4E5;
-  --sans:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif; --mono:'IBM Plex Mono',ui-monospace,Consolas,monospace;
+  --sans:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif; --mono:var(--sans);
 }
 *{box-sizing:border-box}
 html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.4 var(--sans);min-height:100vh}
+body{background:var(--bg);color:var(--ink);font:14px/1.4 var(--sans);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;min-height:100vh}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
 button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #7AA2F7;outline-offset:2px}
@@ -25,7 +25,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
 
 header{background:var(--ink);color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px;padding:12px 24px}
 .brand{display:flex;align-items:center;gap:12px;flex:1 1 auto}
-.brand b{font-size:19px}
+.brand b{font-size:16px}
 .brand .station{font-size:14px;color:#C9CCD1;border-left:1px solid #3A3E44;padding-left:12px}
 .env{font:600 12px var(--mono);letter-spacing:.06em;padding:4px 8px;border-radius:6px;background:#3A3E44;color:#fff}
 .env.test{background:#FFD479;color:#3D2A00}
@@ -43,8 +43,8 @@ main{max-width:1360px;margin:0 auto;padding:24px;display:flex;flex-direction:col
 .banner a{color:var(--amber);font-weight:600}
 
 .scan{border:2px solid var(--blue);border-radius:12px;background:#fff;padding:14px 18px;display:flex;flex-wrap:wrap;align-items:center;gap:14px}
-.scan label{font-weight:600;font-size:15px}
-.scan input{flex:1 1 280px;min-width:0;height:52px;font:500 20px var(--mono);border:1px solid var(--line);border-radius:8px;padding:0 14px;background:var(--field)}
+.scan label{font-weight:600;font-size:14px}
+.scan input{flex:1 1 280px;min-width:0;height:46px;font:500 16px var(--sans);border:1px solid var(--line);border-radius:8px;padding:0 14px;background:var(--field)}
 .scan .hint{font-size:14px;color:var(--muted)}
 .msg{font-weight:600;color:var(--red)}
 
@@ -52,16 +52,16 @@ main{max-width:1360px;margin:0 auto;padding:24px;display:flex;flex-direction:col
 .left{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:20px}
 .right{flex:1 1 380px;min-width:0}
 .eyebrow{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:600}
-.big{font:600 30px var(--mono);margin-top:2px}
+.big{font:700 24px var(--sans);letter-spacing:-.01em;margin-top:2px}
 .pill{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:8px 14px;font-weight:600;font-size:14px;background:var(--green-soft);color:var(--green)}
 .pill.warn{background:var(--amber-soft);color:var(--amber)}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:18px}
 @media (max-width:560px){.two{grid-template-columns:minmax(0,1fr)}}
 .sub{font-size:13px;color:var(--muted);font-weight:600}
 .tablewrap{overflow-x:auto}
-table{width:100%;border-collapse:collapse;font-size:15px;min-width:520px}
-th{text-align:left;color:var(--muted);font-size:13px;font-weight:600;padding:10px 8px}
-td{padding:12px 8px;border-top:1px solid var(--soft)}
+table{width:100%;border-collapse:collapse;font-size:14px;min-width:520px}
+th{text-align:left;color:var(--muted);font-size:12px;font-weight:600;padding:9px 8px}
+td{padding:10px 8px;border-top:1px solid var(--soft)}
 th:first-child,td:first-child{padding-left:22px} th:last-child,td:last-child{padding-right:22px}
 .r{text-align:right}
 .ok{color:var(--green);font-weight:600}
@@ -71,25 +71,25 @@ th:first-child,td:first-child{padding-left:22px} th:last-child,td:last-child{pad
 .chip:hover{border-color:var(--blue)}
 
 .right .card{display:flex;flex-direction:column;gap:22px}
-.h2{font-weight:700;font-size:18px}
-.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.seg button{min-height:56px;border-radius:10px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:15px}
+.h2{font-weight:600;font-size:16px}
+.seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.seg button{min-height:48px;border-radius:10px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:14px}
 .seg button[aria-pressed="true"]{border:2px solid var(--blue);background:var(--blue-soft);color:var(--blue)}
-select,input.f{width:100%;height:48px;border:1px solid var(--line);border-radius:8px;padding:0 12px;background:var(--field);font-size:16px}
+select,input.f{width:100%;height:44px;border:1px solid var(--line);border-radius:8px;padding:0 12px;background:var(--field);font-size:15px}
 .stepper{display:flex;align-items:center;gap:6px}
 .stepper button{width:44px;height:44px;border-radius:8px;border:1px solid var(--line);background:#fff;font-size:22px;line-height:1}
-.stepper output{min-width:44px;text-align:center;font:600 24px var(--mono)}
+.stepper output{min-width:44px;text-align:center;font:600 20px var(--sans)}
 .box{display:grid;grid-template-columns:64px minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:end;margin-top:10px}
 .box b{padding-bottom:12px}
 .box label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
-.box input{font:600 16px var(--mono)}
+.box input{font:600 15px var(--sans)}
 .box input.bad{border:2px solid var(--red);background:#fff}
 .sum{border-top:1px solid var(--soft);padding-top:16px;display:flex;flex-direction:column;gap:8px;font-size:14px}
 .sum div{display:flex;justify-content:space-between;gap:12px}
-.primary{min-height:68px;border-radius:12px;border:0;background:var(--blue);color:#fff;font-weight:700;font-size:19px;display:flex;align-items:center;justify-content:center;gap:12px;width:100%}
+.primary{min-height:60px;border-radius:12px;border:0;background:var(--blue);color:#fff;font-weight:600;font-size:17px;display:flex;align-items:center;justify-content:center;gap:12px;width:100%}
 .primary:disabled{background:#93A7DD;cursor:progress}
 .primary kbd{font:500 13px var(--mono);background:#3B66E0;border-radius:6px;padding:3px 8px}
-.secondary{min-height:68px;border-radius:12px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:16px;padding:0 18px}
+.secondary{min-height:60px;border-radius:12px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:15px;padding:0 18px}
 .row{display:flex;flex-wrap:wrap;gap:12px}
 .row > *{flex:1 1 180px}
 .row > .primary{flex:2 1 280px}
@@ -99,7 +99,7 @@ select,input.f{width:100%;height:48px;border:1px solid var(--line);border-radius
 .hero.err{border-top-color:var(--red);align-items:flex-start}
 .badge{width:72px;height:72px;border-radius:50%;background:var(--green-soft);display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .hero.err .badge{background:var(--red-soft)}
-.hero h1{margin:0;font-size:28px}
+.hero h1{margin:0;font-size:24px}
 .steps > div{display:flex;align-items:center;gap:16px;padding:14px 24px;border-top:1px solid var(--soft)}
 .steps > div:first-child{border-top:0}
 .steps span.t{flex:1}
@@ -111,7 +111,7 @@ select,input.f{width:100%;height:48px;border:1px solid var(--line);border-radius
 
 .listhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 16px;padding:16px 22px;border-bottom:1px solid var(--line)}
 .listhead .h2 span{font-weight:400;color:var(--muted)}
-.small{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:14px}
+.small{min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:13px}
 .small:hover{border-color:var(--blue)}
 table.list{min-width:860px}
 table.list th{position:sticky;top:0;background:var(--card)}
@@ -119,8 +119,8 @@ table.list tbody tr.item{cursor:pointer}
 table.list tbody tr.item:hover td,table.list tbody tr.item:focus-visible td{background:var(--blue-soft)}
 table.list tbody tr.item:focus-visible{outline:3px solid #7AA2F7;outline-offset:-3px}
 table.list tbody tr.new td{background:#FFF9E0}
-table.list td.num{font:600 17px var(--mono);white-space:nowrap}
-table.list td.sec{font-family:var(--mono);color:var(--muted);white-space:nowrap}
+table.list td.num{font:600 15px var(--sans);white-space:nowrap}
+table.list td.sec{color:var(--muted);white-space:nowrap}
 table.list tr.group td{background:var(--field);font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding-top:10px;padding-bottom:10px;border-top:1px solid var(--line)}
 .tag{display:inline-block;font:600 12px var(--sans);padding:2px 8px;border-radius:999px;background:var(--amber-soft);color:var(--amber);margin-left:8px;vertical-align:middle}
 .back{background:none;border:0;color:var(--blue);font-weight:600;padding:0;min-height:44px;display:inline-flex;align-items:center;gap:8px}
@@ -386,7 +386,7 @@ function shipHtml(d) {
   const groups = groupsFor();
   const cur = profile();
   const services = S.state.profiles.filter((p) => p.group === cur.group);
-  const pickup = cur.group === 'Afhalen';
+  const pickup = !cur.carrier;
   const totalW = S.boxes.reduce((s, b) => s + (parseFloat(String(b.weight).replace(',', '.')) || 0), 0);
   return `
     <div class="card pad">
@@ -464,7 +464,7 @@ async function find(q, type = '') {
 async function ship(overrides, force) {
   if (S.busy || !S.delivery) return;
   S.overrides = overrides || null;
-  const pickup = profile().group === 'Afhalen';
+  const pickup = !profile().carrier;
   if (!pickup) {
     const bad = S.boxes.findIndex((b) => !(parseFloat(String(b.weight).replace(',', '.')) > 0));
     if (bad >= 0) { const el = app.querySelector(`[data-weight="${bad}"]`); if (el) { el.classList.add('bad'); el.focus(); } const m = $('#shipMsg'); if (m) m.textContent = `Vul het gewicht van doos ${bad + 1} in.`; return; }
@@ -501,7 +501,7 @@ function viewDone(r) {
         <div class="badge" style="color:var(--green)"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></div>
         <div style="flex:1 1 360px;min-width:0">
           <h1>${r.pickup ? `Levering ${esc(r.deliveryNumber)} is afgemeld` : `Levering ${esc(r.deliveryNumber)} is verzonden`}</h1>
-          <div class="muted" style="margin-top:6px;font-size:17px">${esc(r.customer)}${r.pickup ? ' · afgehaald' : ` · ${esc(r.carrier)} ${esc(r.service)} · ${r.packages} colli · ${kg(r.weight)}`}</div>
+          <div class="muted" style="margin-top:6px;font-size:15px">${esc(r.customer)}${r.pickup ? ` · ${esc(r.doneLabel || 'afgehaald')}` : ` · ${esc(r.carrier)} ${esc(r.service)} · ${r.packages} colli · ${kg(r.weight)}`}</div>
         </div>
         ${r.tracking ? `<div style="text-align:right"><div class="sub">Track &amp; trace</div><div class="mono" style="font-size:20px;font-weight:600;margin-top:2px">${esc(r.tracking)}</div></div>` : ''}
       </div>

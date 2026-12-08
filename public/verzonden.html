@@ -5,16 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Verzonden · Verzendterminal</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
   --bg:#F3F3EF; --card:#FFFFFF; --ink:#15171A; --muted:#5A5F66; --line:#D9DAD4; --soft:#ECECE7; --field:#FAFAF8;
   --blue:#1D4ED8; --green:#17663F; --green-soft:#E8F3EC; --red:#B42318; --red-soft:#FDF3F2; --amber:#8A4B00; --amber-soft:#FFF4E5;
-  --sans:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif; --mono:'IBM Plex Mono',ui-monospace,Consolas,monospace;
+  --sans:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif; --mono:var(--sans);
 }
 *{box-sizing:border-box}
 html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.45 var(--sans);min-height:100vh}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;min-height:100vh}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer}
 button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #7AA2F7;outline-offset:2px}
@@ -27,10 +27,10 @@ main{max-width:1360px;margin:0 auto;padding:24px;display:flex;flex-direction:col
 h1{font-size:26px;margin:0}
 .search{border:2px solid var(--blue);border-radius:12px;background:#fff;padding:14px 18px;display:flex;flex-wrap:wrap;align-items:center;gap:14px}
 .search label{font-weight:600;font-size:15px}
-.search input{flex:1 1 280px;min-width:0;height:52px;font:500 20px var(--mono);border:1px solid var(--line);border-radius:8px;padding:0 14px;background:var(--field)}
+.search input{flex:1 1 280px;min-width:0;height:46px;font:500 16px var(--sans);border:1px solid var(--line);border-radius:8px;padding:0 14px;background:var(--field)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .tablewrap{overflow-x:auto}
-table{width:100%;border-collapse:collapse;font-size:15px;min-width:980px}
+table{width:100%;border-collapse:collapse;font-size:14px;min-width:980px}
 th{text-align:left;color:var(--muted);font-size:13px;font-weight:600;padding:12px 10px;white-space:nowrap}
 td{padding:12px 10px;border-top:1px solid var(--soft);vertical-align:top}
 th:first-child,td:first-child{padding-left:22px} th:last-child,td:last-child{padding-right:22px}
@@ -89,7 +89,7 @@ async function load() {
       <td class="mono">${esc(r.salesOrderNumber || '')}</td>
       <td>${esc(r.customer)}</td>
       <td>${r.ok ? `${esc(r.service)}${r.packages ? `<div class="muted" style="font-size:14px">${r.packages} colli${r.weight ? ` · ${kg(r.weight)}` : ''}</div>` : ''}` : `<b class="err">Niet geboekt</b><div class="err">${esc(r.error)}</div>`}</td>
-      <td class="mono">${r.pickup ? 'Afgehaald' : r.trackingUrl ? `<a href="${esc(r.trackingUrl)}" target="_blank" rel="noopener">${esc(r.tracking)}</a>` : esc(r.tracking || (r.ok ? r.reference : ''))}</td>
+      <td class="mono">${r.pickup ? esc(r.tracking === 'AFGEHAALD' ? 'Afgehaald' : 'Eigen bezorging') : r.trackingUrl ? `<a href="${esc(r.trackingUrl)}" target="_blank" rel="noopener">${esc(r.tracking)}</a>` : esc(r.tracking || (r.ok ? r.reference : ''))}</td>
       <td style="white-space:nowrap">${esc(r.station)}</td>
       <td><div class="acts">${r.ok && r.current ? `${r.pickup ? '' : `<button type="button" data-label="${i}">Herdruk label</button>`}<button type="button" data-pakbon="${i}">Herdruk pakbon</button>` : ''}</div></td>
     </tr>`).join('')}</tbody></table></div>`;

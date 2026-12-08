@@ -5,32 +5,33 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mail naar de klant · Verzendterminal</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@500;600&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
-  --bg:#F3F3EF; --card:#FFFFFF; --ink:#15171A; --muted:#5A5F66; --line:#D9DAD4; --soft:#ECECE7; --field:#FAFAF8;
-  --blue:#1D4ED8; --green:#17663F; --red:#B42318; --amber:#8A4B00; --amber-soft:#FFF4E5;
-  --sans:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif; --mono:var(--sans);
+  --bg:#F6F4F3; --card:#FFFFFF; --ink:#120624; --muted:#5E5A66; --line:#DEDBE5; --soft:#ECEAF1; --field:#FBFAFC;
+  --blue:#4F56A6; --green:#17663F; --red:#B42318; --amber:#8A4B00; --amber-soft:#FFF4E5;
+  --sans:'Montserrat',system-ui,-apple-system,'Segoe UI',sans-serif; --mono:var(--sans); --display:'Jost','Futura','Century Gothic',var(--sans);
+  --purple:#261442; --yellow:#FCDA63; --lilac:#C9C8E6;
 }
 *{box-sizing:border-box}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;min-height:100vh}
 button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer}
-button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #7AA2F7;outline-offset:2px}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #9EA3D9;outline-offset:2px}
 .muted{color:var(--muted)}
 [hidden]{display:none!important}
-header{background:var(--ink);color:#fff;display:flex;align-items:center;gap:24px;padding:12px 24px}
-header b{font-size:19px;flex:1}
-header a{color:#C9CCD1;min-height:44px;display:inline-flex;align-items:center}
+header{background:var(--purple);color:#fff;display:flex;align-items:center;gap:24px;padding:12px 24px}
+header b{font:500 17px var(--display);flex:1;border-left:1px solid #4A3A66;padding-left:16px}
+header a{color:var(--lilac);min-height:44px;display:inline-flex;align-items:center}
 main{max-width:1360px;margin:0 auto;padding:24px;display:flex;flex-direction:column;gap:20px}
-h1{font-size:26px;margin:0}
+h1{font:600 26px var(--display);color:var(--purple);margin:0}
 .banner{border-radius:12px;padding:14px 18px;background:var(--amber-soft);color:#5C3300}
 .cols{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
 .edit{flex:1 1 440px;min-width:0}
 .view{flex:1 1 560px;min-width:0;position:sticky;top:16px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px;display:flex;flex-direction:column;gap:16px}
-.h2{font-weight:700;font-size:18px}
+.h2{font:600 18px var(--display);color:var(--purple)}
 label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)}
 label.inline{flex-direction:row;align-items:center;gap:10px;font-size:15px;color:var(--ink);font-weight:500}
 input[type=text],input[type=url],input[type=number],textarea,select{border:1px solid var(--line);background:var(--field);border-radius:8px;padding:11px 12px;font-size:16px;width:100%;color:var(--ink);font-weight:400}
@@ -44,7 +45,7 @@ input[type=checkbox]{width:20px;height:20px}
 .chip{min-height:36px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--field);font:500 13px var(--mono)}
 .chip:hover{border-color:var(--blue)}
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
-.primary{min-height:52px;border-radius:10px;border:0;background:var(--blue);color:#fff;font-weight:700;padding:0 22px}
+.primary{min-height:52px;border-radius:10px;border:0;background:var(--yellow);color:var(--ink);font-weight:700;padding:0 22px}
 .primary[disabled]{opacity:.6;cursor:progress}
 .secondary{min-height:52px;border-radius:10px;border:1px solid var(--line);background:#fff;font-weight:600;padding:0 18px}
 #msg{font-size:14px;font-weight:600;min-height:20px}
@@ -60,7 +61,7 @@ pre{margin:0;white-space:pre-wrap;font:400 13px/1.5 ui-monospace,Consolas,monosp
 </style>
 </head>
 <body>
-<header><b>Verzendterminal</b><a href="/instellingen.html">Instellingen</a><a href="/">Terug naar het pakstation</a></header>
+<header><img src="/kisch-logo-wit.svg" alt="Kisch" height="26" style="display:block;height:26px;width:auto"><b>Verzendterminal</b><a href="/instellingen.html">Instellingen</a><a href="/">Terug naar het pakstation</a></header>
 <main>
   <h1>Mail naar de klant</h1>
   <div class="banner" id="status" hidden></div>

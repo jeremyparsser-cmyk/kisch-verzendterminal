@@ -5,27 +5,28 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Verzonden · Verzendterminal</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@500;600&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
-  --bg:#F3F3EF; --card:#FFFFFF; --ink:#15171A; --muted:#5A5F66; --line:#D9DAD4; --soft:#ECECE7; --field:#FAFAF8;
-  --blue:#1D4ED8; --green:#17663F; --green-soft:#E8F3EC; --red:#B42318; --red-soft:#FDF3F2; --amber:#8A4B00; --amber-soft:#FFF4E5;
-  --sans:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif; --mono:var(--sans);
+  --bg:#F6F4F3; --card:#FFFFFF; --ink:#120624; --muted:#5E5A66; --line:#DEDBE5; --soft:#ECEAF1; --field:#FBFAFC;
+  --blue:#4F56A6; --green:#17663F; --green-soft:#E8F3EC; --red:#B42318; --red-soft:#FDF3F2; --amber:#8A4B00; --amber-soft:#FFF4E5;
+  --sans:'Montserrat',system-ui,-apple-system,'Segoe UI',sans-serif; --mono:var(--sans); --display:'Jost','Futura','Century Gothic',var(--sans);
+  --purple:#261442; --yellow:#FCDA63; --lilac:#C9C8E6;
 }
 *{box-sizing:border-box}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;min-height:100vh}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer}
-button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #7AA2F7;outline-offset:2px}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #9EA3D9;outline-offset:2px}
 .mono{font-family:var(--mono)}
 .muted{color:var(--muted)}
-header{background:var(--ink);color:#fff;display:flex;align-items:center;gap:24px;padding:12px 24px}
-header b{font-size:19px;flex:1}
-header a{color:#C9CCD1;min-height:44px;display:inline-flex;align-items:center}
+header{background:var(--purple);color:#fff;display:flex;align-items:center;gap:24px;padding:12px 24px}
+header b{font:500 17px var(--display);flex:1;border-left:1px solid #4A3A66;padding-left:16px}
+header a{color:var(--lilac);min-height:44px;display:inline-flex;align-items:center}
 main{max-width:1360px;margin:0 auto;padding:24px;display:flex;flex-direction:column;gap:20px}
-h1{font-size:26px;margin:0}
-.search{border:2px solid var(--blue);border-radius:12px;background:#fff;padding:14px 18px;display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+h1{font:600 26px var(--display);color:var(--purple);margin:0}
+.search{border:2px solid var(--purple);border-radius:12px;background:#fff;padding:14px 18px;display:flex;flex-wrap:wrap;align-items:center;gap:14px}
 .search label{font-weight:600;font-size:15px}
 .search input{flex:1 1 280px;min-width:0;height:46px;font:500 16px var(--sans);border:1px solid var(--line);border-radius:8px;padding:0 14px;background:var(--field)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
@@ -47,7 +48,7 @@ tr.fail td{background:var(--red-soft)}
 </style>
 </head>
 <body>
-<header><b>Verzendterminal</b><a href="/">Terug naar het pakstation</a></header>
+<header><img src="/kisch-logo-wit.svg" alt="Kisch" height="26" style="display:block;height:26px;width:auto"><b>Verzendterminal</b><a href="/">Terug naar het pakstation</a></header>
 <main>
   <h1>Verzonden</h1>
   <form class="search" id="form">

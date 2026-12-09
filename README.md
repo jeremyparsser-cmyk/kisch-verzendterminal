@@ -80,6 +80,10 @@ Alles staat in `data/verzendlog.jsonl`, ook mislukte pogingen.
 
 **Verzonden** rechtsboven (`/verzonden.html`) zoekt in het hele verzendlog op levernummer, ordernummer, referentie, trackingnummer of klantnaam. Zonder zoekterm staan de laatste 100 regels er, nieuwste eerst, ook mislukte pogingen. Per regel kun je het label en de pakbon herdrukken. Regels met het label `proef` zijn geboekt in een andere administratie of nShift-omgeving dan de terminal nu gebruikt; die kun je niet herdrukken.
 
+## Deelleveringen
+
+Pickt de picker een regel niet (aantal 0 in de app), dan maakt Exact een levering met alleen de gepickte regels. De niet-gepickte regel staat dan niet in de levering. De terminal vraagt daarom bij elke levering ook op wat er op de verkooporder nog openstaat (`backorder` in `lib/exact.js`) en toont dat als **Nog te leveren**: in het scherm van de levering, op de geprinte pakbon en op de pdf. De klantmail krijgt dan de regel voor een deellevering. In het overzicht "Te verzenden" is dit niet te zien; daar zou het een extra aanroep per regel kosten.
+
 ## Bundelen: meerdere leveringen in één zending
 
 Kisch verstuurt vaak meerdere orders van één klant in één doos.

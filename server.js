@@ -260,6 +260,7 @@ function merge(details) {
     })),
     lines: details.flatMap((d) => d.lines.map((l) => ({ ...l, deliveryNumber: d.deliveryNumber, salesOrderNumber: l.salesOrderNumber || d.salesOrderNumber }))),
     remarks: [...new Set(details.map((d) => (d.remarks || '').trim()).filter(Boolean))].join('\n'),
+    backorder: details.flatMap((d) => d.backorder || []),
     trackingNumber: (details.find((d) => d.trackingNumber) || {}).trackingNumber || '',
   };
 }

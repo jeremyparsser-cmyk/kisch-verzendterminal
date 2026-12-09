@@ -170,6 +170,10 @@ assert.strictEqual(accounts.get({ id: '9', name: 'Test' }), null);
   assert.ok(!html.includes('deellevering'), 'volledige levering krijgt geen melding');
   const deel = pakbon.render({ ...d, lines: [{ ...d.lines[0], delivered: 1 }] }, sender);
   assert.ok(deel.includes('deellevering') && deel.includes('class="short"'));
+  // Een regel die helemaal niet gepickt is staat niet in de levering, maar wel als "nog te leveren" op de bon
+  const open = pakbon.render({ ...d, backorder: [{ itemCode: '310086X', description: 'Niet gepickt', ordered: 5, remaining: 5, unit: 'S', salesOrderNumber: 94 }] }, sender);
+  assert.ok(open.includes('deellevering') && open.includes('Nog te leveren') && open.includes('310086X') && open.includes('>5 S<'));
+  assert.ok(require('../lib/mail').render(require('../lib/mail').DEFAULTS, { ...require('../lib/mail').example(), delivery: { ...require('../lib/mail').example().delivery, backorder: [{ itemCode: 'X', remaining: 1 }] } }).partial, 'ook de mail meldt dan een deellevering');
   const eigen = pakbon.render({ ...d, trackingNumber: 'EIGEN BEZORGING' }, sender);
   assert.ok(eigen.includes('Eigen bezorging') && !eigen.includes('Track &amp; trace'));
   // Bundel: meerdere leveringen op één pakbon, regels per order

@@ -393,7 +393,9 @@ function viewMain(message = '') {
 function orderHtml(d) {
   const r = d.receiver;
   const total = d.lines.reduce((s, l) => s + Number(l.delivered || 0), 0);
-  const complete = d.lines.every((l) => Number(l.delivered) >= Number(l.ordered));
+  // Deellevering: minder gepickt dan besteld, of regels van de order die helemaal niet gepickt zijn.
+  const open = d.backorder || [];
+  const complete = !open.length && d.lines.every((l) => Number(l.delivered) >= Number(l.ordered));
   return `
     <div class="card pad">
       <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start">
@@ -417,6 +419,10 @@ function orderHtml(d) {
         <thead><tr><th>Artikel</th><th>Omschrijving</th><th>Locatie</th><th class="r">Besteld</th><th class="r">Gepickt</th></tr></thead>
         <tbody>${d.lines.map((l, i) => `${d.bundle && (i === 0 || d.lines[i - 1].deliveryNumber !== l.deliveryNumber) ? `<tr class="grp"><td colspan="5">Order ${esc(l.salesOrderNumber)} <span>· levering ${esc(l.deliveryNumber)}${(d.bundle.find((b) => b.deliveryNumber === l.deliveryNumber) || {}).description ? ` · ${esc(d.bundle.find((b) => b.deliveryNumber === l.deliveryNumber).description)}` : ''}</span></td></tr>` : ''}<tr><td class="mono">${esc(l.itemCode)}</td><td>${esc(l.description)}</td><td class="mono muted">${esc(l.location) || '—'}</td><td class="r">${qty(l.ordered)}</td><td class="r ${Number(l.delivered) >= Number(l.ordered) ? 'ok' : 'short'}">${qty(l.delivered)}</td></tr>`).join('')}</tbody>
       </table></div>
+      ${open.length ? `<div style="padding:14px 22px;border-top:1px solid var(--line);background:#FFF8E6">
+        <div style="font-weight:600;margin-bottom:6px">Nog te leveren <span class="muted" style="font-weight:400">· niet gepickt, staat niet in deze zending</span></div>
+        ${open.map((l) => `<div style="display:flex;gap:14px;font-size:14px;padding:3px 0"><span class="mono" style="min-width:110px">${esc(l.itemCode)}</span><span style="flex:1">${esc(l.description)}${d.bundle ? ` <span class="muted">· order ${esc(l.salesOrderNumber)}</span>` : ''}</span><span class="short">${qty(l.remaining)}${l.unit ? ' ' + esc(l.unit) : ''}</span></div>`).join('')}
+      </div>` : ''}
     </div>`;
 }
 

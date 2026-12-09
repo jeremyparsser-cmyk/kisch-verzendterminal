@@ -562,7 +562,7 @@ const mailInfo = () => ({
   sending: mailReady,
   sendOnBooking: mailReady && cfg.mail.sendOnBooking,
 });
-const logoSrc = cfg.mail.publicUrl ? `${cfg.mail.publicUrl}/mail/kisch-logo.png` : '';
+const logoSrc = cfg.mail.publicUrl ? `${cfg.mail.publicUrl}/mail/kisch-logo-vlak.png` : '';
 
 // Stuurt de track & trace-mail voor één zending. Geeft altijd een uitkomst terug en gooit nooit:
 // een mislukte mail mag een geslaagde boeking niet raken.

@@ -605,13 +605,19 @@ app.get('/api/mail-preview/pakbon.pdf', requireStation, wrap(async (req, res) =>
 }));
 
 app.get('/pakbon/:number(\\d+).pdf', requireStation, wrap(async (req, res) => {
-  const found = await exact.findDeliveries(req.params.number);
-  const head = found.find((d) => String(d.deliveryNumber) === String(req.params.number));
-  if (!head) return res.status(404).send('Levering niet gevonden.');
-  const delivery = await exact.deliveryDetail(head);
-  const booked = store.bookedBefore(delivery.deliveryNumber, scope);
+  // Net als de geprinte pakbon: hoort de levering bij een bundel, dan staat alles op één pdf.
+  const number = req.params.number;
+  let details;
+  try {
+    details = await loadDeliveries(groupOf(number).slice(0, MAX_BUNDLE));
+  } catch (err) {
+    if (!(err instanceof BundleError)) throw err;
+    try { details = await loadDeliveries([number]); } catch (err2) { return res.status(404).send('Levering niet gevonden.'); }
+  }
+  const delivery = merge(details);
+  const booked = store.bookedBefore(number, scope);
   const trackingNumbers = booked && booked.tracking && !noCarrier(booked.tracking) ? booked.tracking.split(', ') : [];
-  sendPdf(res, `Pakbon ${delivery.deliveryNumber}.pdf`, await pakbonPdf.build(delivery, cfg.sender, { trackingNumbers }));
+  sendPdf(res, `Pakbon ${details.map((d) => d.deliveryNumber).join('+')}.pdf`, await pakbonPdf.build(delivery, cfg.sender, { trackingNumbers }));
 }));
 
 // ---------- pakbon ----------

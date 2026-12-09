@@ -562,7 +562,6 @@ const mailInfo = () => ({
   sending: mailReady,
   sendOnBooking: mailReady && cfg.mail.sendOnBooking,
 });
-const logoSrc = cfg.mail.publicUrl ? `${cfg.mail.publicUrl}/mail/kisch-logo-vlak.png` : '';
 
 // Stuurt de track & trace-mail voor één zending. Geeft altijd een uitkomst terug en gooit nooit:
 // een mislukte mail mag een geslaagde boeking niet raken.
@@ -575,7 +574,7 @@ async function sendTrackingMail({ delivery, first, carrier, packages, trackingNu
     const test = forceTest || !toCustomer;
     const to = test ? cfg.mail.testTo : real;
     if (!to) return { ok: false, skipped: 'Geen mailadres bij "Leveren aan": er is geen mail verstuurd.', real };
-    const out = mail.render(mail.load(), { delivery, carrier, packages, trackingNumbers, trackingUrl, sender: cfg.sender, replyTo: cfg.mail.replyTo, logoSrc });
+    const out = mail.render(mail.load(), { delivery, carrier, packages, trackingNumbers, trackingUrl, sender: cfg.sender, replyTo: cfg.mail.replyTo });
     const attachments = [];
     if (out.attachPakbon) {
       const pdf = await pakbonPdf.build(delivery, cfg.sender, { trackingNumbers });

@@ -34,7 +34,7 @@ const MAX_CODE = 10;
 // De telling komt als concept binnen en moet in Exact nog verwerkt worden.
 const DEFAULT_LOCATION = '1'; // de standaardlocatie die Exact zelf aanmaakt
 
-// perCount > 0 splitst de telling in delen van ongeveer zoveel regels, elk een eigen telling in Exact
+// perCount > 0 splitst de telling in delen van hooguit zoveel regels (kopregel meegeteld), elk een eigen telling in Exact
 // ("deel 01", "deel 02", ...). Alle regels van één artikel blijven in hetzelfde deel, zodat elk deel
 // op zichzelf klopt: wat van locatie 1 af gaat, komt er in dat deel op de echte locaties bij.
 // Exact-support raadde bij grote verplaatsingen aan om per 1.000 te werken en meteen te verwerken.
@@ -50,7 +50,8 @@ function countRows(stock, warehouse, description, perCount = 0) {
   const chunks = [[]];
   for (const [item, x] of perItem) {
     const lines = [...x.lines, [item, DEFAULT_LOCATION, x.onDefault]];
-    if (perCount > 0 && chunks.at(-1).length && chunks.at(-1).length + lines.length > perCount) chunks.push([]);
+    // perCount telt de kopregel van de telling mee: Exact leest per bestand hooguit 1.000 regels in.
+    if (perCount > 0 && chunks.at(-1).length && chunks.at(-1).length + lines.length > perCount - 1) chunks.push([]);
     chunks.at(-1).push(...lines);
   }
   const rows = [];
@@ -227,18 +228,44 @@ function main() {
   if (sets.length) result.locations.push({ code: setLocation, description: 'Sets (samengestelde artikelen)', pickSequence: (result.locations.length + 1) * 10, items: sets.length });
   fs.mkdirSync(outDir, { recursive: true });
   const write = (name, content) => fs.writeFileSync(path.join(outDir, name), content);
+  const perCount = Number(opt('per-telling')) || 0;
+  // Met --per-telling worden ook de twee andere bestanden in stukken van hooguit zoveel regels geschreven
+  // (kopregel meegeteld), elk met zijn eigen kopregel: de wizard van Exact leest per bestand hooguit 1.000 regels.
+  const parts = [];
+  const writeSplit = (base, header, rows) => {
+    const size = perCount > 0 ? perCount - 1 : rows.length || 1;
+    const n = Math.max(1, Math.ceil(rows.length / size));
+    for (let i = 0; i < n; i++) {
+      const name = n > 1 ? `${base}-${String(i + 1).padStart(2, '0')}.csv` : `${base}.csv`;
+      const chunk = rows.slice(i * size, (i + 1) * size);
+      write(name, toCsv(header, chunk));
+      parts.push(`${name}: ${chunk.length + 1} regels met de kopregel`);
+    }
+  };
   // Locatie 1 bestaat al als standaardlocatie in Exact en hoeft niet mee.
-  write('1-opslaglocaties.csv', toCsv(['Code', 'Omschrijving', 'Pickvolgnummer'], result.locations.filter((l) => l.code !== DEFAULT_LOCATION).map((l) => [l.code, l.description, l.pickSequence])));
+  writeSplit('1-opslaglocaties', ['Code', 'Omschrijving', 'Pickvolgnummer'], result.locations.filter((l) => l.code !== DEFAULT_LOCATION).map((l) => [l.code, l.description, l.pickSequence]));
   const withStock = new Set(result.stock.map((s) => s.item));
   const setRows = sets.filter((c) => !withStock.has(c)).map((c) => [c, setLocation]);
-  write('2-artikelen-per-locatie.csv', toCsv(['Artikel', 'Opslaglocatie'], [...result.stock.filter((s) => s.code !== DEFAULT_LOCATION).map((s) => [s.item, s.code]), ...setRows]));
-  const perCount = Number(opt('per-telling')) || 0;
+  writeSplit('2-artikelen-per-locatie', ['Artikel', 'Opslaglocatie'], [...result.stock.filter((s) => s.code !== DEFAULT_LOCATION).map((s) => [s.item, s.code]), ...setRows]);
   const counts = countRows(result.stock, warehouse, `Locaties uit BizBloqs ${new Date().toISOString().slice(0, 10)}`, perCount);
-  write('3-voorraadtelling.csv', toCsv(null, counts));
+  // Gesplitst: één bestand per telling. De importwizard van Exact leest per bestand hooguit 1.000 regels
+  // en laat de rest zonder duidelijke melding vallen (gebleken in de demo op 9 december 2026): een tweede
+  // telling in hetzelfde bestand komt dan niet binnen.
+  const countFiles = [];
+  if (perCount > 0) {
+    const groups = new Map();
+    for (const r of counts) groups.set(r[0], [...(groups.get(r[0]) || []), r]);
+    [...groups.values()].forEach((rows, n) => {
+      const name = `3-voorraadtelling-${String(n + 1).padStart(2, '0')}.csv`;
+      write(name, toCsv(null, rows));
+      countFiles.push(`${name}: ${rows.length} regels met de kopregel`);
+    });
+  } else write('3-voorraadtelling.csv', toCsv(null, counts));
   const extra = [
     skip.size ? `\nBewust overgeslagen artikelen (${skip.size}), samen ${skippedRows.length} regels: deze voorraad staat na het inlezen NIET in Exact\n${[...skip].map((c) => `  ${c}`).join('\n')}\n` : '',
     notFound.length ? `\nOvergeslagen maar niet in de export gevonden (${notFound.length})\n${notFound.map((c) => `  ${c}`).join('\n')}\n` : '',
-    `\nVoorraadtelling: ${counts.filter((r) => r[2] === '').length} telling(en), ${counts.filter((r) => r[2] !== '').length} regels\n`,
+    perCount > 0 ? `\nBestanden, in deze volgorde inlezen\n${parts.map((f) => `  ${f}`).join('\n')}\n` : '',
+    `\nVoorraadtelling: ${counts.filter((r) => r[2] === '').length} telling(en), ${counts.filter((r) => r[2] !== '').length} regels\n${countFiles.map((f) => `  ${f}`).join('\n')}${countFiles.length ? '\n' : ''}`,
     sets.length ? `\nSets op locatie ${setLocation}: ${setRows.length} (van ${sets.length} in de lijst; ${sets.length - setRows.length} hebben zelf voorraad op een locatie en houden die)\n` : '',
   ].join('');
   const text = report(result, variantArg, path.basename(input)) + extra;

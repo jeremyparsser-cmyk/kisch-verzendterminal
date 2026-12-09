@@ -107,6 +107,11 @@ pre{margin:0;white-space:pre-wrap;font:400 13px/1.5 ui-monospace,Consolas,monosp
         <button class="secondary" type="button" id="reset">Standaardtekst terugzetten</button>
         <span id="msg" role="status"></span>
       </div>
+      <div class="row" id="testRow" hidden>
+        <button class="secondary" type="button" id="sendTest">Stuur testmail</button>
+        <span class="hint" id="testHint"></span>
+        <span id="testMsg" role="status"></span>
+      </div>
     </form>
 
     <section class="card view">
@@ -194,6 +199,24 @@ async function boot() {
   const data = await res.json();
   defaults = data.defaults; info = data;
   if (!data.sending) { $('#status').hidden = false; $('#status').innerHTML = '<b>Versturen staat nog uit.</b> Er is nog geen maildienst gekoppeld. Je kunt het sjabloon al wel maken en bekijken; er gaat niets naar klanten.'; }
+  else {
+    $('#status').hidden = false;
+    $('#status').innerHTML = data.testTo
+      ? `<b>Versturen staat aan, in testmodus.</b> Na elke boeking gaat de mail naar ${data.testTo}, nooit naar de klant. In het onderwerp staat waar hij in productie heen zou gaan.`
+      : '<b>Versturen staat aan.</b> Na elke boeking gaat de mail naar het mailadres van "Leveren aan" in Exact.';
+    if (!data.sendOnBooking) $('#status').innerHTML += ' <b>Automatisch versturen na een boeking staat uit</b> (MAIL_SEND=0).';
+    $('#testRow').hidden = false;
+    $('#testHint').textContent = `Stuurt het opgeslagen sjabloon met het gekozen voorbeeld naar ${data.testTo || 'het testadres'}. Sla wijzigingen eerst op.`;
+  }
+  $('#sendTest').onclick = async () => {
+    const sample = $('#sample').value;
+    const body = { partial: sample === 'partial', parcels: sample === '2' ? 2 : 1 };
+    if (sample === 'real') { const n = $('#real').value.trim(); if (!n) { $('#testMsg').textContent = 'Vul eerst een levernummer in bij het voorbeeld.'; return; } body.deliveryNumber = n; }
+    $('#sendTest').disabled = true; $('#testMsg').textContent = 'Bezig met versturen…';
+    try { const r = await post('/api/mail-test', body); $('#testMsg').textContent = `Verstuurd naar ${r.to}.`; }
+    catch (err) { $('#testMsg').textContent = err.message; }
+    $('#sendTest').disabled = false;
+  };
   $('#chips').innerHTML = data.placeholders.map(([k, d]) => `<button type="button" class="chip" data-ph="${k}" title="${d.replace(/"/g, '&quot;')}">{${k}}</button>`).join('');
   fillForm(data.template);
   $('#cols').hidden = false;

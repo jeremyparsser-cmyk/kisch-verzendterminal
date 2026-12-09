@@ -90,9 +90,20 @@ Kisch verstuurt vaak meerdere orders van één klant in één doos.
 - De pdf-pakbon (`/pakbon/<levernummer>.pdf`, `lib/pakbon-pdf.js`) volgt dezelfde groep en heeft dezelfde opmaak als de geprinte pakbon. De lettertypen staan daarvoor als ttf in `lib/fonts`.
 - In de testmodus hebben 90001 en 90005 dezelfde klant en hetzelfde adres.
 
-## Track & trace-mail naar de klant (sjabloon; versturen volgt)
+## Track & trace-mail naar de klant
 
-BizBloqs verstuurt nu de track & trace-mail. Na de overstap doet de terminal dat zelf. Tot nu toe is alleen het sjabloon gebouwd: **er wordt nog niets verstuurd**.
+BizBloqs verstuurt nu de track & trace-mail. Na de overstap doet de terminal dat zelf, via Brevo (`lib/brevo.js`).
+
+**Versturen**
+- Zet `BREVO_API_KEY` in Railway. Zonder sleutel wordt er niets verstuurd. `MAIL_SEND=0` zet het versturen na een boeking uit zonder de sleutel weg te halen.
+- Na elke geslaagde boeking bij een vervoerder gaat er één mail uit, ook bij een bundel. Bij afhalen, eigen bezorging en bijvoegen gaat er geen mail. Een mislukte mail raakt de boeking niet; de uitkomst staat als stap op het scherm en in het verzendlog (`mail`).
+- **Ontvanger**: het mailadres van "Leveren aan" in Exact: eerst de contactpersoon van de levering, anders de relatie (`mailAddress` in `lib/exact.js`).
+- **Alleen in productie gaat de mail naar de klant**, en nooit vanuit de demo-administratie. In elke andere situatie gaat hij naar `MAIL_TEST_TO` (standaard jeremy@kisch.nl) met in het onderwerp waar hij in productie heen zou gaan.
+- De afzender (`MAIL_FROM`, standaard sales@kisch.nl) moet in Brevo bevestigd zijn. Voor productie hoort het domein kisch.nl bij Brevo aangemeld te zijn met de DNS-regels die Brevo opgeeft (DNS via PQR).
+- Het logo in de mail is een plaatje op het adres van de terminal (`PUBLIC_URL`, of het adres dat Railway zelf opgeeft). De artikelen staan standaard alleen in de pdf-bijlage.
+- **Stuur testmail** op de pagina Mail naar de klant stuurt het opgeslagen sjabloon naar het testadres (`POST /api/mail-test`).
+
+**Sjabloon**
 
 - **Instellingen → Mail naar de klant** (`/klantmail.html`): onderwerp, tekst boven de knop, extra regel bij een deellevering, afsluiting, kleur en logo. Rechts staat een voorbeeld dat meeverandert, ook op telefoonbreedte en als platte tekst, en met een echte levering uit Exact.
 - In de teksten kun je velden zetten zoals `{aanhef}`, `{ordernummer}` en `{vervoerder}`. De opmaak (kop, knop, tabel) staat in `lib/mail.js`; het sjabloon staat in `mail-sjabloon.json` op de schijf.

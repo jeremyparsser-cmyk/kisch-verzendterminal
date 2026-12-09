@@ -12,6 +12,7 @@ const accounts = require('./lib/accounts');
 const pakbon = require('./lib/pakbon');
 const mail = require('./lib/mail');
 const pakbonPdf = require('./lib/pakbon-pdf');
+const brevo = require('./lib/brevo');
 const throttle = require('./lib/throttle').create();
 setInterval(() => throttle.sweep(), 10 * 60 * 1000).unref();
 
@@ -445,12 +446,23 @@ async function ship(req, res, numbers) {
   if (wrote) step(many ? `Trackingnummer teruggeschreven naar ${wrote} leveringen in Exact` : 'Trackingnummer teruggeschreven naar Exact');
   else if (!failed.length) step(DRY);
 
+  // Track & trace-mail: één mail per zending, ook bij een bundel. Wacht hooguit 9 seconden.
+  let mailResult = null;
+  if (mailReady && cfg.mail.sendOnBooking && tracking) {
+    mailResult = await Promise.race([
+      sendTrackingMail({ delivery, first: details[0], carrier: profile.group, packages: packages.length, trackingNumbers: booked.trackingNumbers, trackingUrl: booked.trackingUrl || '' }),
+      new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: 'de maildienst reageerde niet op tijd' }), 9000)),
+    ]);
+    step(mailStep(mailResult));
+  }
+
   // Eén logregel per levering, zodat de controle op dubbel boeken per levering blijft werken.
   // Colli en gewicht staan alleen op de eerste.
   details.forEach((d, i) =>
     log({
       ok: true, ...base(d), reference, group: reference, profile: profile.code, tracking, trackingUrl: booked.trackingUrl || '',
       packages: i === 0 ? packages.length : 0, weight: i === 0 ? totalWeight : 0, exactWarning: i === 0 ? exactWarning : '',
+      mail: i === 0 && mailResult ? { ok: mailResult.ok, to: mailResult.to || '', test: Boolean(mailResult.test), error: mailResult.error || mailResult.skipped || '' } : undefined,
     })
   );
 
@@ -536,16 +548,74 @@ app.get('/api/history', requireStation, (req, res) => {
   });
 });
 
-// ---------- track & trace-mail: sjabloon en voorbeeld ----------
-// Er wordt hier niets verstuurd. Deze adressen bewaren het sjabloon en maken een voorbeeld.
+// ---------- track & trace-mail: sjabloon, voorbeeld en versturen ----------
+// Naar de klant gaat de mail alleen in productie, en nooit vanuit de demo-administratie: daar staan
+// echte klantnamen en mailadressen in. In elke andere situatie gaat hij naar het testadres.
+const DEMO_DIVISION = '2045914';
+const toCustomer = environment === 'productie' && String(cfg.exact.division) !== DEMO_DIVISION;
+const mailReady = Boolean(cfg.mail.brevoKey);
 const mailInfo = () => ({
   from: `${cfg.sender.name} <${cfg.mail.from}>`,
   replyTo: cfg.mail.replyTo,
-  // Alleen in productie gaat de mail naar de klant.
-  testTo: environment === 'productie' ? '' : cfg.mail.testTo,
+  testTo: toCustomer ? '' : cfg.mail.testTo,
   environment,
-  sending: false,
+  sending: mailReady,
+  sendOnBooking: mailReady && cfg.mail.sendOnBooking,
 });
+const logoSrc = cfg.mail.publicUrl ? `${cfg.mail.publicUrl}/mail/kisch-logo.png` : '';
+
+// Stuurt de track & trace-mail voor één zending. Geeft altijd een uitkomst terug en gooit nooit:
+// een mislukte mail mag een geslaagde boeking niet raken.
+async function sendTrackingMail({ delivery, first, carrier, packages, trackingNumbers, trackingUrl, forceTest = false }) {
+  try {
+    if (cfg.mock) return { ok: false, skipped: 'Testmodus: er wordt geen mail verstuurd.' };
+    if (!mailReady) return { ok: false, skipped: 'Er is nog geen maildienst gekoppeld.' };
+    const found = first ? await exact.mailAddress(first) : { email: '', name: '' };
+    const real = brevo.validEmail(found.email) ? found.email : '';
+    const test = forceTest || !toCustomer;
+    const to = test ? cfg.mail.testTo : real;
+    if (!to) return { ok: false, skipped: 'Geen mailadres bij "Leveren aan": er is geen mail verstuurd.', real };
+    const out = mail.render(mail.load(), { delivery, carrier, packages, trackingNumbers, trackingUrl, sender: cfg.sender, replyTo: cfg.mail.replyTo, logoSrc });
+    const attachments = [];
+    if (out.attachPakbon) {
+      const pdf = await pakbonPdf.build(delivery, cfg.sender, { trackingNumbers });
+      attachments.push({ name: `Pakbon ${delivery.salesOrderNumber || delivery.deliveryNumber}.pdf`, content: pdf });
+    }
+    const subject = test ? `[TEST${real ? `, zou naar ${real} gaan` : ', geen mailadres bij de klant'}] ${out.subject}` : out.subject;
+    const sent = await brevo.send(cfg.mail.brevoKey, {
+      from: { name: cfg.sender.name, email: cfg.mail.from },
+      to: { email: to, name: test ? '' : found.name },
+      replyTo: cfg.mail.replyTo, subject, html: out.html, text: out.text, attachments,
+    });
+    return { ok: true, to, test, real, messageId: sent.messageId };
+  } catch (err) {
+    console.error(`Track & trace-mail: ${err.message}`);
+    return { ok: false, error: err.message };
+  }
+}
+const mailStep = (m) =>
+  m.ok ? (m.test ? `Testmail verstuurd naar ${m.to}${m.real ? ` (in productie gaat hij naar ${m.real})` : ' (de klant heeft geen mailadres)'}` : `Track & trace-mail verstuurd naar ${m.to}`)
+    : m.skipped || `Track & trace-mail niet verstuurd: ${m.error}`;
+
+// Een testmail naar het testadres: het voorbeeld uit het sjabloon, of een echte levering.
+app.post('/api/mail-test', requireStation, wrap(async (req, res) => {
+  if (!mailReady) return res.status(409).json({ error: 'Er is nog geen maildienst gekoppeld. Zet BREVO_API_KEY in Railway.' });
+  const b = req.body || {};
+  let args;
+  if (b.deliveryNumber) {
+    const details = await loadDeliveries(groupOf(numbersOf([b.deliveryNumber])[0] || '').slice(0, MAX_BUNDLE));
+    const booked = store.bookedBefore(details[0].deliveryNumber, scope);
+    const profile = cfg.profiles.find((p) => p.code === (booked && booked.profile));
+    const tracking = booked && booked.tracking && !noCarrier(booked.tracking) ? booked.tracking.split(', ') : [];
+    args = { delivery: merge(details), first: details[0], carrier: profile ? profile.group : '', packages: (booked && booked.packages) || tracking.length || 1, trackingNumbers: tracking, trackingUrl: (booked && booked.trackingUrl) || '' };
+  } else {
+    const ex = mail.example({ partial: Boolean(b.partial), parcels: b.parcels === 2 ? 2 : 1 });
+    args = { ...ex, first: null };
+  }
+  const result = await sendTrackingMail({ ...args, forceTest: true });
+  if (!result.ok) return res.status(502).json({ error: result.error || result.skipped });
+  res.json({ ok: true, to: result.to, real: result.real, messageId: result.messageId });
+}));
 
 app.get('/api/mail-template', requireStation, (req, res) => {
   res.json({ template: mail.load(), defaults: mail.DEFAULTS, limits: mail.LIMITS, placeholders: mail.PLACEHOLDERS, ...mailInfo() });
@@ -588,7 +658,7 @@ app.post('/api/mail-preview', requireStation, wrap(async (req, res) => {
       trackingNumbers: tracking,
       trackingUrl: (booked && booked.trackingUrl) || '',
     };
-    to = delivery.receiver.email || '';
+    to = (await exact.mailAddress(head)).email || '';
     pdfUrl = `/pakbon/${encodeURIComponent(delivery.deliveryNumber)}.pdf`;
   }
   const out = mail.render(template, { ...data, sender: cfg.sender, replyTo: cfg.mail.replyTo });

@@ -130,9 +130,11 @@ assert.strictEqual(accounts.get({ id: '9', name: 'Test' }), null);
   assert.ok(vol.attachPakbon && vol.html.includes('pakbon zit als pdf'));
   assert.ok(!mail.render({ ...mail.DEFAULTS, attachPakbon: false }, { ...mail.example(), sender }).html.includes('pakbon zit als pdf'));
   assert.ok(!vol.html.includes('deellevering') && !vol.partial);
-  const deel = mail.render(mail.DEFAULTS, { ...mail.example({ partial: true }), sender });
+  assert.ok(!vol.html.includes('Ladegeleider') && !vol.text.includes('LD-60-450'), 'standaard staan de artikelen alleen in de pdf');
+  const deel = mail.render({ ...mail.DEFAULTS, showLines: true }, { ...mail.example({ partial: true }), sender });
   assert.ok(deel.partial && deel.html.includes('deellevering') && deel.html.includes('<b>6</b> van 10 st'));
   assert.ok(deel.text.includes('- 6 st × GR-128-RVS'));
+  assert.ok(mail.render(mail.DEFAULTS, { ...mail.example({ partial: true }), sender }).html.includes('deellevering'), 'de melding over een deellevering blijft, ook zonder artikelregels');
   const vies = mail.example();
   vies.delivery.customerName = 'A & B <script>x</script>';
   vies.delivery.receiver.contact = '';
@@ -185,6 +187,21 @@ assert.strictEqual(accounts.get({ id: '9', name: 'Test' }), null);
   assert.ok(!html.includes('Besteld door'), 'zonder gegevens van de order geen lege regel');
   assert.ok(html.includes('info@kisch.nl') && html.includes('020-6629398') && html.includes('noem ordernummer 94') && html.includes('vitiq-logo.png'));
 }
+// Brevo: het bericht klopt met wat hun koppeling verwacht, en een fout adres gaat de deur niet uit
+{
+  const brevo = require('../lib/brevo');
+  const p = brevo.payload({ from: { name: 'Kisch', email: 'sales@kisch.nl' }, to: { email: 'a@b.nl', name: 'An' }, replyTo: 'sales@kisch.nl', subject: 'S', html: '<p>h</p>', text: 't', attachments: [{ name: 'Pakbon 1.pdf', content: Buffer.from('pdf') }] });
+  assert.deepStrictEqual(p.sender, { name: 'Kisch', email: 'sales@kisch.nl' });
+  assert.deepStrictEqual(p.to, [{ email: 'a@b.nl', name: 'An' }]);
+  assert.strictEqual(p.replyTo.email, 'sales@kisch.nl');
+  assert.strictEqual(p.htmlContent, '<p>h</p>');
+  assert.strictEqual(p.textContent, 't');
+  assert.deepStrictEqual(p.attachment, [{ name: 'Pakbon 1.pdf', content: Buffer.from('pdf').toString('base64') }]);
+  assert.ok(!('attachment' in brevo.payload({ from: {}, to: { email: 'a@b.nl' }, subject: '', html: '', text: '' })));
+  assert.ok(brevo.validEmail('inkoop@klant.nl') && !brevo.validEmail('geen adres') && !brevo.validEmail('a@b') && !brevo.validEmail('a@b.nl, c@d.nl'));
+  assert.strictEqual(require('../lib/mail').DEFAULTS.showLines, false, 'artikelen staan alleen in de pdf-bijlage');
+}
+
 // Pakbon als pdf: geldig bestand, ook met veel regels en vreemde tekens
 {
   const mail = require('../lib/mail');

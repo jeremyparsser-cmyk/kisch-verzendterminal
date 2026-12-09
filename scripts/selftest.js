@@ -242,6 +242,12 @@ assert.strictEqual(accounts.get({ id: '9', name: 'Test' }), null);
   assert.deepStrictEqual(splitStreet('Busweg 3'), { street: 'Busweg', houseNo: '3' });
   assert.deepStrictEqual(splitStreet('Plein 1945 12-B'), { street: 'Plein 1945', houseNo: '12-B' });
 }
+// Leveringswijze uit Exact: afhalen en bezorgen herkennen
+assert.strictEqual(cfg.handover('GEHAALD'), 'Afhalen');
+assert.strictEqual(cfg.handover('afhaal'), 'Afhalen');
+assert.strictEqual(cfg.handover('BEZORG'), 'Bezorgen');
+assert.strictEqual(cfg.handover('GLS'), '');
+assert.strictEqual(cfg.handover(''), '');
 // Verpakkingen: halve en buitenmaatse pallet
 {
   const pk = require('../lib/packages');

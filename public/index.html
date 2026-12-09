@@ -144,6 +144,7 @@ table.list tbody tr.picked td{background:#F1EFFA}
 .selbar .go:disabled{opacity:.45}
 .selbar .clear{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff;font-weight:600;font-size:13px}
 .tag.same{background:#ECEBF7;color:var(--blue)}
+.tag.hand{background:var(--ink,#120624);color:#fff}
 tr.grp td{background:var(--field);font-weight:600;font-size:13px}
 tr.grp td span{font-weight:400;color:var(--muted)}
 .joinbox{border-radius:12px;padding:14px 16px;background:#F1EFFA;font-size:14px;line-height:1.45}
@@ -307,7 +308,7 @@ function listHtml() {
       <td class="chk"><input type="checkbox" data-sel="${esc(o.deliveryNumber)}" ${S.sel.has(String(o.deliveryNumber)) ? 'checked' : ''} ${selCustomer !== null && o.customerCode !== selCustomer ? 'disabled title="Andere klant: kan niet in dezelfde zending"' : ''} aria-label="Levering ${esc(o.deliveryNumber)} aanvinken om samen te verzenden"></td>
       <td class="num">${esc((o.salesOrderNumbers || []).join(', ') || '—')}</td>
       <td class="sec">${esc(o.deliveryNumber)}</td>
-      <td><b>${esc(o.customerName)}</b>${o.partial ? '<span class="tag">Deellevering</span>' : ''}${perCustomer[o.customerCode] > 1 ? `<span class="tag same">${perCustomer[o.customerCode]} leveringen klaar</span>` : ''}<div class="muted" style="font-size:13px">${esc(o.customerCode)}</div></td>
+      <td><b>${esc(o.customerName)}</b>${o.handover ? `<span class="tag hand">${esc(o.handover)}</span>` : ''}${o.partial ? '<span class="tag">Deellevering</span>' : ''}${perCustomer[o.customerCode] > 1 ? `<span class="tag same">${perCustomer[o.customerCode]} leveringen klaar</span>` : ''}<div class="muted" style="font-size:13px">${esc(o.customerCode)}</div></td>
       <td>${esc(o.description) || '<span class="muted">—</span>'}</td>
       <td class="r" style="white-space:nowrap">${o.lineCount == null ? '' : `${o.lineCount} ${o.lineCount === 1 ? 'regel' : 'regels'}<div class="muted" style="font-size:13px">${qty(o.units)} stuks</div>`}</td>
       <td style="white-space:nowrap"><b>${esc(when(o.created))}</b></td>
@@ -439,7 +440,7 @@ function orderHtml(d) {
           <div class="big">${d.bundle ? d.bundle.map((b) => esc(b.deliveryNumber)).join(' + ') : esc(d.deliveryNumber)}</div>
           <div class="muted" style="font-size:14px;margin-top:4px">${d.bundle ? `Verkooporders <span class="mono" style="color:var(--ink)">${d.bundle.map((b) => esc(b.salesOrderNumber)).join(', ')}</span>` : d.salesOrderNumber ? `Verkooporder <span class="mono" style="color:var(--ink)">${esc(d.salesOrderNumber)}</span>` : ''}${d.pickedBy && !d.bundle ? ` · gepickt door ${esc(d.pickedBy)}` : ''}</div>
         </div>
-        <div class="pill ${complete ? '' : 'warn'}">${complete ? ICON.check + 'Volledig gepickt' : 'Deellevering'}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">${d.handover ? `<div class="pill" style="background:#120624;color:#fff">${esc(d.handover)}: niet inpakken voor verzending</div>` : ''}<div class="pill ${complete ? '' : 'warn'}">${complete ? ICON.check + 'Volledig gepickt' : 'Deellevering'}</div></div>
       </div>
       ${d.trackingNumber ? `<div class="banner" style="margin-top:16px"><b>Let op:</b> deze levering is al verzonden (${esc(d.trackingNumber)}).</div>`
         : S.booked ? `<div class="banner" style="margin-top:16px"><b>Let op:</b> ${esc(S.booked.text)} In Exact staat nog geen trackingnummer.</div>` : ''}

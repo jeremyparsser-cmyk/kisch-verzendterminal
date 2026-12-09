@@ -2,6 +2,10 @@
 // Zet de Stock List-export uit BizBloqs om naar importbestanden voor Exact Online.
 //
 //   node scripts/bizbloqs-naar-exact.js export.csv [uitvoermap] [--variant=laatste|geen] [--magazijn=Karperweg]
+//        [--overslaan=codes.txt] [--sets=sets.txt] [--setlocatie=SET]
+//
+// --overslaan: artikelcodes (één per regel) die niet mee gaan, bijvoorbeeld omdat Exact ze niet kent.
+// --sets: codes van samengestelde artikelen; die krijgen de vaste locatie uit --setlocatie.
 //
 // Exact staat voor een opslaglocatie maximaal 10 tekens toe; de codes in het magazijn
 // (A03-05-30-C) zijn er 11. Twee varianten om dat passend te maken:
@@ -189,14 +193,36 @@ function main() {
     console.error('Gebruik: node scripts/bizbloqs-naar-exact.js export.csv [uitvoermap] [--variant=laatste|geen] [--magazijn=Karperweg]');
     process.exit(1);
   }
-  const result = convert(parseCsv(fs.readFileSync(input, 'utf8')), variantArg);
+  const opt = (name) => (args.find((a) => a.startsWith(`--${name}=`)) || '').split('=').slice(1).join('=');
+  // Eén code per regel. Spaties binnen een code tellen mee: Exact heeft codes met dubbele spaties.
+  const codeList = (file) => (file ? fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : []);
+  const skip = new Set(codeList(opt('overslaan')));
+  const sets = codeList(opt('sets'));
+  const setLocation = opt('setlocatie') || 'SET';
+
+  const all = parseCsv(fs.readFileSync(input, 'utf8'));
+  const itemCol = findColumn(all[0], ['item', 'artikel', 'itemcode', 'artikelcode']);
+  const skippedRows = all.slice(1).filter((r) => skip.has((r[itemCol] || '').trim()));
+  // Locaties komen uit de hele export, ook als er alleen overgeslagen artikelen op liggen: de plek bestaat.
+  const result = convert(all, variantArg);
+  result.stock = result.stock.filter((s) => !skip.has(s.item));
+  const notFound = [...skip].filter((c) => !skippedRows.some((r) => (r[itemCol] || '').trim() === c));
+  // Sets hebben zelf geen voorraad, maar wel een opslaglocatie nodig: zonder krijgt een gepickte set geen levering.
+  if (sets.length) result.locations.push({ code: setLocation, description: 'Sets (samengestelde artikelen)', pickSequence: (result.locations.length + 1) * 10, items: sets.length });
   fs.mkdirSync(outDir, { recursive: true });
   const write = (name, content) => fs.writeFileSync(path.join(outDir, name), content);
   // Locatie 1 bestaat al als standaardlocatie in Exact en hoeft niet mee.
   write('1-opslaglocaties.csv', toCsv(['Code', 'Omschrijving', 'Pickvolgnummer'], result.locations.filter((l) => l.code !== DEFAULT_LOCATION).map((l) => [l.code, l.description, l.pickSequence])));
-  write('2-artikelen-per-locatie.csv', toCsv(['Artikel', 'Opslaglocatie'], result.stock.filter((s) => s.code !== DEFAULT_LOCATION).map((s) => [s.item, s.code])));
+  const withStock = new Set(result.stock.map((s) => s.item));
+  const setRows = sets.filter((c) => !withStock.has(c)).map((c) => [c, setLocation]);
+  write('2-artikelen-per-locatie.csv', toCsv(['Artikel', 'Opslaglocatie'], [...result.stock.filter((s) => s.code !== DEFAULT_LOCATION).map((s) => [s.item, s.code]), ...setRows]));
   write('3-voorraadtelling.csv', toCsv(null, countRows(result.stock, warehouse, `Locaties uit BizBloqs ${new Date().toISOString().slice(0, 10)}`)));
-  const text = report(result, variantArg, path.basename(input));
+  const extra = [
+    skip.size ? `\nBewust overgeslagen artikelen (${skip.size}), samen ${skippedRows.length} regels: deze voorraad staat na het inlezen NIET in Exact\n${[...skip].map((c) => `  ${c}`).join('\n')}\n` : '',
+    notFound.length ? `\nOvergeslagen maar niet in de export gevonden (${notFound.length})\n${notFound.map((c) => `  ${c}`).join('\n')}\n` : '',
+    sets.length ? `\nSets op locatie ${setLocation}: ${setRows.length} (van ${sets.length} in de lijst; ${sets.length - setRows.length} hebben zelf voorraad op een locatie en houden die)\n` : '',
+  ].join('');
+  const text = report(result, variantArg, path.basename(input)) + extra;
   write('controle.txt', text);
   console.log(text);
   if (result.notes.clashes.length || result.notes.tooLong.length) process.exitCode = 2;

@@ -2,7 +2,7 @@
 // Zet de Stock List-export uit BizBloqs om naar importbestanden voor Exact Online.
 //
 //   node scripts/bizbloqs-naar-exact.js export.csv [uitvoermap] [--variant=laatste|geen] [--magazijn=Karperweg]
-//        [--overslaan=codes.txt] [--sets=sets.txt] [--setlocatie=SET]
+//        [--overslaan=codes.txt] [--sets=sets.txt] [--setlocatie=SET] [--per-telling=1000]
 //
 // --overslaan: artikelcodes (één per regel) die niet mee gaan, bijvoorbeeld omdat Exact ze niet kent.
 // --sets: codes van samengestelde artikelen; die krijgen de vaste locatie uit --setlocatie.
@@ -34,14 +34,30 @@ const MAX_CODE = 10;
 // De telling komt als concept binnen en moet in Exact nog verwerkt worden.
 const DEFAULT_LOCATION = '1'; // de standaardlocatie die Exact zelf aanmaakt
 
-function countRows(stock, warehouse, description) {
-  const head = [description, warehouse];
-  const rows = [[...head, '', '', '']];
-  for (const s of stock) if (s.code !== DEFAULT_LOCATION) rows.push([...head, s.item, s.code, s.quantity]);
+// perCount > 0 splitst de telling in delen van ongeveer zoveel regels, elk een eigen telling in Exact
+// ("deel 01", "deel 02", ...). Alle regels van één artikel blijven in hetzelfde deel, zodat elk deel
+// op zichzelf klopt: wat van locatie 1 af gaat, komt er in dat deel op de echte locaties bij.
+// Exact-support raadde bij grote verplaatsingen aan om per 1.000 te werken en meteen te verwerken.
+function countRows(stock, warehouse, description, perCount = 0) {
   // Wat op een echte locatie wordt geteld, moet van de standaardlocatie af. Artikelen die in
   // BizBloqs zelf op locatie 1 liggen houden daar hun aantal.
-  const onDefault = new Map(stock.filter((s) => s.code === DEFAULT_LOCATION).map((s) => [s.item, s.quantity]));
-  for (const item of new Set(stock.map((s) => s.item))) rows.push([...head, item, DEFAULT_LOCATION, onDefault.get(item) || 0]);
+  const perItem = new Map();
+  for (const s of stock) {
+    if (!perItem.has(s.item)) perItem.set(s.item, { lines: [], onDefault: 0 });
+    if (s.code === DEFAULT_LOCATION) perItem.get(s.item).onDefault = s.quantity;
+    else perItem.get(s.item).lines.push([s.item, s.code, s.quantity]);
+  }
+  const chunks = [[]];
+  for (const [item, x] of perItem) {
+    const lines = [...x.lines, [item, DEFAULT_LOCATION, x.onDefault]];
+    if (perCount > 0 && chunks.at(-1).length && chunks.at(-1).length + lines.length > perCount) chunks.push([]);
+    chunks.at(-1).push(...lines);
+  }
+  const rows = [];
+  chunks.forEach((lines, n) => {
+    const head = [chunks.length > 1 ? `${description} deel ${String(n + 1).padStart(2, '0')}` : description, warehouse];
+    rows.push([...head, '', '', ''], ...lines.map((l) => [...head, ...l]));
+  });
   return rows;
 }
 
@@ -216,10 +232,13 @@ function main() {
   const withStock = new Set(result.stock.map((s) => s.item));
   const setRows = sets.filter((c) => !withStock.has(c)).map((c) => [c, setLocation]);
   write('2-artikelen-per-locatie.csv', toCsv(['Artikel', 'Opslaglocatie'], [...result.stock.filter((s) => s.code !== DEFAULT_LOCATION).map((s) => [s.item, s.code]), ...setRows]));
-  write('3-voorraadtelling.csv', toCsv(null, countRows(result.stock, warehouse, `Locaties uit BizBloqs ${new Date().toISOString().slice(0, 10)}`)));
+  const perCount = Number(opt('per-telling')) || 0;
+  const counts = countRows(result.stock, warehouse, `Locaties uit BizBloqs ${new Date().toISOString().slice(0, 10)}`, perCount);
+  write('3-voorraadtelling.csv', toCsv(null, counts));
   const extra = [
     skip.size ? `\nBewust overgeslagen artikelen (${skip.size}), samen ${skippedRows.length} regels: deze voorraad staat na het inlezen NIET in Exact\n${[...skip].map((c) => `  ${c}`).join('\n')}\n` : '',
     notFound.length ? `\nOvergeslagen maar niet in de export gevonden (${notFound.length})\n${notFound.map((c) => `  ${c}`).join('\n')}\n` : '',
+    `\nVoorraadtelling: ${counts.filter((r) => r[2] === '').length} telling(en), ${counts.filter((r) => r[2] !== '').length} regels\n`,
     sets.length ? `\nSets op locatie ${setLocation}: ${setRows.length} (van ${sets.length} in de lijst; ${sets.length - setRows.length} hebben zelf voorraad op een locatie en houden die)\n` : '',
   ].join('');
   const text = report(result, variantArg, path.basename(input)) + extra;

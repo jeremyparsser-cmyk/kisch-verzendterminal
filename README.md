@@ -115,7 +115,7 @@ BizBloqs verstuurt nu de track & trace-mail. Na de overstap doet de terminal dat
 - **Ontvanger**: het mailadres van "Leveren aan" in Exact: eerst de contactpersoon van de levering, anders de relatie (`mailAddress` in `lib/exact.js`).
 - **Alleen in productie gaat de mail naar de klant**, en nooit vanuit de demo-administratie. In elke andere situatie gaat hij naar `MAIL_TEST_TO` (standaard jeremy@kisch.nl) met in het onderwerp waar hij in productie heen zou gaan.
 - De afzender (`MAIL_FROM`, standaard sales@kisch.nl) moet in Brevo bevestigd zijn. Voor productie hoort het domein kisch.nl bij Brevo aangemeld te zijn met de DNS-regels die Brevo opgeeft (DNS via PQR).
-- Het logo in de mail is tekst ("KISCH, sinds 1895"), geen plaatje: Outlook blokkeert plaatjes van buiten tot de ontvanger erop klikt, en in de donkere modus viel het paarse logo weg. Wie toch een plaatje wil, vult bij het sjabloon een adres in. De artikelen staan standaard alleen in de pdf-bijlage.
+- Het logo in de mail is tekst ("KISCH, sinds 1895", met daarnaast "VITIQ"; `brand`, `tagline` en `brand2` in het sjabloon), geen plaatje: Outlook blokkeert plaatjes van buiten tot de ontvanger erop klikt, en in de donkere modus viel het paarse logo weg. Wie toch een plaatje wil, vult bij het sjabloon een adres in. De artikelen staan standaard alleen in de pdf-bijlage.
 - **Stuur testmail** op de pagina Mail naar de klant stuurt het opgeslagen sjabloon naar het testadres (`POST /api/mail-test`).
 
 **Sjabloon**

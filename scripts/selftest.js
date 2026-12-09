@@ -127,6 +127,8 @@ assert.strictEqual(accounts.get({ id: '9', name: 'Test' }), null);
   assert.strictEqual(vol.subject, 'Je bestelling 301881 is onderweg');
   assert.ok(vol.html.includes('Beste Mark Jansen,') && vol.html.includes('Volg je zending') && vol.html.includes('3SVOORBEELD0001'));
   assert.ok(vol.html.includes('>KISCH</td>') && vol.html.includes('SINDS 1895') && !vol.html.includes('<img'), 'het logo is tekst: plaatjes blokkeert Outlook');
+  assert.ok(vol.html.includes('>VITIQ</td>'), 'VITIQ staat naast Kisch in de kop van de mail');
+  assert.ok(!mail.render({ ...mail.DEFAULTS, brand2: '' }, { ...mail.example(), sender }).html.includes('VITIQ'), 'zonder tweede merk alleen Kisch');
   assert.ok(vol.html.includes('#261442') && vol.html.includes('#FCDA63'), 'kleuren van Kisch');
   assert.ok(mail.render({ ...mail.DEFAULTS, logoUrl: 'https://kisch.nl/logo.png' }, { ...mail.example(), sender }).html.includes('<img src="https://kisch.nl/logo.png"'), 'met een eigen adres wel een plaatje');
   assert.ok(vol.attachPakbon && vol.html.includes('pakbon zit als pdf'));

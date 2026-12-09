@@ -174,6 +174,11 @@ app.get('/api/open', requireStation, wrap(async (req, res) => {
   res.json(await exact.openDeliveries());
 }));
 
+// Afhalen en eigen bezorging die nog gepickt moeten worden (zie exact.pickupOrders).
+app.get('/api/pickup-orders', requireStation, wrap(async (req, res) => {
+  res.json(await exact.pickupOrders());
+}));
+
 app.get('/api/find', requireStation, wrap(async (req, res) => {
   // Een getypt of gescand nummer kan een ordernummer of een levernummer zijn, en die reeksen
   // kunnen elkaar overlappen. De inpakker denkt in ordernummers: staat er voor dat ordernummer

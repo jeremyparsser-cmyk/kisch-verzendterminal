@@ -145,6 +145,10 @@ table.list tbody tr.picked td{background:#F1EFFA}
 .selbar .clear{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff;font-weight:600;font-size:13px}
 .tag.same{background:#ECEBF7;color:var(--blue)}
 .tag.hand{background:var(--ink,#120624);color:#fff}
+.pickup{background:#fff;border:2px solid #120624;border-radius:12px;padding:14px 18px;margin-bottom:16px}
+.pickup .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.pickup .chip{background:#F6F4F3;border-radius:8px;padding:6px 10px;font-size:15px}
+.pickup .chip i{font-style:normal;color:var(--muted);margin-left:8px;font-size:13px}
 tr.grp td{background:var(--field);font-weight:600;font-size:13px}
 tr.grp td span{font-weight:400;color:var(--muted)}
 .joinbox{border-radius:12px;padding:14px 16px;background:#F1EFFA;font-size:14px;line-height:1.45}
@@ -274,6 +278,8 @@ function viewLogin() {
 
 async function loadOpen() {
   try {
+    // Afhaalorders die nog gepickt moeten worden: los opgehaald, een fout hier mag het overzicht niet raken.
+    api('/api/pickup-orders').then((rows) => { S.pickup = Array.isArray(rows) ? rows : []; renderList(); }).catch(() => {});
     S.open = await api('/api/open'); S.openError = ''; S.openAt = new Date();
     // Wat er sinds de vorige keer bij is gekomen krijgt een kleur, zodat de inpakker ziet wat net gepickt is.
     const now = new Set(S.open.map((o) => o.deliveryNumber));
@@ -340,9 +346,15 @@ function listHtml() {
     </div>`;
 }
 
+function pickupHtml() {
+  const rows = S.pickup || [];
+  if (!rows.length) return '';
+  return `<div class="pickup"><b>Niet inpakken voor verzending</b><span class="muted"> · deze orders worden afgehaald of zelf bezorgd en zijn nog niet (helemaal) gepickt</span><div class="chips">${rows.map((o) => `<span class="chip"><b>${esc(o.orderNumber)}</b> ${esc(o.customerName)}<i>${esc(o.handover)}${o.partlyDelivered ? ', deels geleverd' : ''}</i></span>`).join('')}</div></div>`;
+}
+
 function renderList() {
   const el = $('#list'); if (!el) return;
-  el.innerHTML = listHtml();
+  el.innerHTML = pickupHtml() + listHtml();
   el.querySelectorAll('tr.item').forEach((r) => {
     r.onclick = () => find(r.dataset.open, 'delivery');
     r.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); find(r.dataset.open, 'delivery'); } };

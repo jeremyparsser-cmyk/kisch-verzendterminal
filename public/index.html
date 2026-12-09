@@ -105,6 +105,14 @@ select,input.f{width:100%;height:44px;border:1px solid var(--line);border-radius
 .steps > div{display:flex;align-items:center;gap:16px;padding:14px 24px;border-top:1px solid var(--soft)}
 .steps > div:first-child{border-top:0}
 .steps span.t{flex:1}
+.nodeliv{background:var(--amber-soft);border-radius:12px;padding:20px 22px;color:#3D2A00}
+.nodeliv h2{margin:0 0 4px;font-size:20px;color:#5C3300}
+.nodeliv .who{margin:0 0 10px;color:#5C3300}
+.nodeliv ul{margin:0 0 16px;padding-left:20px}
+.nodeliv li{margin:2px 0}
+.nodeliv .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.nodeliv .two>div{background:#fff;border-radius:8px;padding:12px 14px;line-height:1.45}
+.nodeliv .two b{display:block;margin-bottom:2px;color:#120624}
 .errbox{margin-top:16px;background:var(--red-soft);border-radius:8px;padding:14px 16px;color:#3D2320}
 .errbox b{color:#8F1D13;display:block}
 .grid3{display:grid;grid-template-columns:2fr 1fr 1fr 2fr;gap:12px}
@@ -173,7 +181,7 @@ const kg = (n) => n.toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumF
 const qty = (n) => Number(n).toLocaleString('nl-NL');
 const app = $('#app');
 
-let S = { sel: new Set(), joinable: [], known: null, fresh: new Set(), showOlder: false, openAt: null, state: null, delivery: null, profile: null, boxes: [], open: [], busy: false, lastScan: '', manual: false, exactProfile: null, reason: '', booked: null, already: '' };
+let S = { sel: new Set(), joinable: [], known: null, fresh: new Set(), showOlder: false, openAt: null, state: null, delivery: null, profile: null, boxes: [], open: [], busy: false, lastScan: '', manual: false, exactProfile: null, reason: '', booked: null, already: '', noDelivery: null };
 
 // Huisregel voor de vervoerder. Eén doos: PostNL. Twee of meer colli, een pallet
 // of een bundel: Parts Express. Een leveringswijze uit Exact of een keuze van de
@@ -378,6 +386,7 @@ function viewMain(message = '') {
       <span class="hint">${S.lastScan ? `Laatste scan: <span class="mono">${esc(S.lastScan)}</span>` : ''}</span>
       <span class="msg" id="scanMsg" role="alert">${esc(message)}</span>
     </form>
+    ${!d && S.noDelivery ? noDeliveryHtml(S.noDelivery) : ''}
     ${d ? `
     <div><button type="button" class="back" id="backToList"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Terug naar het overzicht</button></div>
     <div class="cols">
@@ -388,6 +397,23 @@ function viewMain(message = '') {
   $('#scanForm').onsubmit = (e) => { e.preventDefault(); const v = $('#scan').value.trim(); if (v) find(v); };
   if (d) { bindShip(); $('#backToList').onclick = async () => { S.delivery = null; viewMain(); await loadOpen(); renderList(); }; }
   else { renderList(); $('#scan').focus(); }
+}
+
+// Een ordernummer waar (nog) geen levering bij hoort. Of de order gepickt is weet de koppeling niet,
+// dus beide gevallen staan erbij en de inpakker kiest zelf welke het is.
+function noDeliveryHtml(o) {
+  const lines = o.lines.slice(0, 5).map((l) => `<li><span class="mono">${esc(l.itemCode)}</span> ${esc(l.description)} <b>${qty(l.remaining)}${l.unit ? ' ' + esc(l.unit) : ''}</b></li>`).join('');
+  const more = o.lines.length > 5 ? `<li>en nog ${o.lines.length - 5} ${o.lines.length - 5 === 1 ? 'regel' : 'regels'}</li>` : '';
+  return `
+    <section class="nodeliv" role="status">
+      <h2>Order ${esc(o.orderNumber)} heeft nog geen levering</h2>
+      <p class="who">${esc(o.customerName)}${o.customerName ? ' · ' : ''}${o.lines.length} ${o.lines.length === 1 ? 'regel' : 'regels'} nog te leveren</p>
+      <ul>${lines}${more}</ul>
+      <div class="two">
+        <div><b>Nog niet gepickt?</b>Dan klopt dit. Pick de order op de scanner en maak hem definitief. Daarna staat de levering hier binnen een minuut.</div>
+        <div><b>Wel gepickt en definitief gemaakt?</b>Wacht een minuut en scan opnieuw. Komt de levering dan nog niet, dan is hij in Exact niet aangemaakt. Meestal heeft een artikel of set geen opslaglocatie. Leg de order apart en meld het op kantoor.</div>
+      </div>
+    </section>`;
 }
 
 function orderHtml(d) {
@@ -495,6 +521,7 @@ function findBundle(numbers) { return find(numbers.join(','), 'bundle'); }
 
 async function find(q, type = '') {
   if (type !== 'bundle') S.lastScan = q;
+  S.noDelivery = null;
   try {
     const r = await api(type === 'bundle' ? '/api/find?numbers=' + encodeURIComponent(q) : '/api/find?q=' + encodeURIComponent(q) + (type ? '&type=' + type : ''));
     S.delivery = r.delivery;
@@ -508,6 +535,7 @@ async function find(q, type = '') {
     viewMain();
   } catch (err) {
     S.delivery = null;
+    S.noDelivery = (err.data && err.data.order) || null;
     viewMain(err.message);
   }
 }

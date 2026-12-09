@@ -188,7 +188,14 @@ app.get('/api/find', requireStation, wrap(async (req, res) => {
     const rest = first === byOrder ? byDelivery : byOrder;
     found = [...first, ...rest.filter((d) => !first.some((x) => x.id === d.id))];
   }
-  if (!found.length) return res.status(404).json({ error: `Geen levering gevonden voor "${req.query.q}".` });
+  if (!found.length) {
+    // Is het wel een verkooporder waar nog iets van openstaat? Dan zeggen we dat erbij: een gepickte
+    // order zonder levering is anders alleen te zien in het Automation-logboek van Exact.
+    const order = req.query.type === 'delivery' || numbers.length === 1 ? null : await exact.openOrder(q);
+    if (order && order.cancelled) return res.status(404).json({ error: `Order ${order.orderNumber} is geannuleerd in Exact.` });
+    if (order && order.lines.length) return res.status(404).json({ error: `Order ${order.orderNumber} heeft nog geen levering.`, order });
+    return res.status(404).json({ error: `Geen levering gevonden voor "${q}".` });
+  }
   // Bij meerdere leveringen op één order: neem de nieuwste die nog niet verzonden is.
   const target = found.find((d) => !d.trackingNumber) || found[0];
   const detail = await exact.deliveryDetail(target);

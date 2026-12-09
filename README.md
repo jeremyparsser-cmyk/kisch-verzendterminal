@@ -76,6 +76,15 @@ Start Chrome op het pakstation met `--kiosk-printing`. De pakbon gaat dan zonder
 
 Alles staat in `data/verzendlog.jsonl`, ook mislukte pogingen.
 
+### Een order is gepickt, maar er komt geen levering
+
+De levering wordt in Exact aangemaakt door de Automation "pick naar levering". Mislukt die, dan meldt
+Exact dat nergens: in het Automation-logboek staat alleen "Mislukt". De koppeling van Exact kent geen
+pickstatus, dus de terminal kan dit niet uit zichzelf signaleren. Wat wel kan: scan of typ het
+ordernummer. Bestaat de order en staat er nog iets open, dan zegt de terminal "Order N heeft nog geen
+levering", met de open regels en wat je moet doen. De oorzaak was tot nu toe steeds een artikel of
+set zonder opslaglocatie in het magazijn. In testmodus: probeer 80009.
+
 ## Terugzoeken en herdrukken
 
 **Verzonden** rechtsboven (`/verzonden.html`) zoekt in het hele verzendlog op levernummer, ordernummer, referentie, trackingnummer of klantnaam. Zonder zoekterm staan de laatste 100 regels er, nieuwste eerst, ook mislukte pogingen. Per regel kun je het label en de pakbon herdrukken. Regels met het label `proef` zijn geboekt in een andere administratie of nShift-omgeving dan de terminal nu gebruikt; die kun je niet herdrukken.

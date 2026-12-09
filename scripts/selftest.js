@@ -173,6 +173,16 @@ assert.strictEqual(accounts.get({ id: '9', name: 'Test' }), null);
   // Een regel die helemaal niet gepickt is staat niet in de levering, maar wel als "nog te leveren" op de bon
   const open = pakbon.render({ ...d, backorder: [{ itemCode: '310086X', description: 'Niet gepickt', ordered: 5, remaining: 5, unit: 'S', salesOrderNumber: 94 }] }, sender);
   assert.ok(open.includes('deellevering') && open.includes('Nog te leveren') && open.includes('310086X') && open.includes('>5 S<'));
+  assert.ok(!open.includes('Verwacht'), 'zonder datum in Exact geen kolom Verwacht');
+  const dates = require('../lib/dates');
+  const soon = new Date(Date.now() + 9 * 86400000).toISOString().slice(0, 10);
+  assert.strictEqual(dates.upcoming(`${soon}T00:00:00.000Z`), soon, 'een leverdatum die nog komt is een verwachting');
+  assert.strictEqual(dates.upcoming(dates.today()), '', 'vandaag is geen verwachting meer');
+  assert.strictEqual(dates.upcoming('2026-01-05T00:00:00.000Z'), '', 'een verstreken leverdatum ook niet');
+  assert.strictEqual(dates.upcoming(null), '');
+  assert.strictEqual(dates.dayMonth(`${dates.today().slice(0, 4)}-12-15`), '15 december');
+  const exp = pakbon.render({ ...d, backorder: [{ itemCode: 'A1', description: 'Met datum', remaining: 2, unit: 'st', expected: soon }, { itemCode: 'B2', description: 'Zonder datum', remaining: 1, unit: 'st', expected: '' }] }, sender);
+  assert.ok(exp.includes('Verwacht') && exp.includes(dates.dayMonth(soon)), 'verwachte datum staat op de pakbon');
   assert.ok(require('../lib/mail').render(require('../lib/mail').DEFAULTS, { ...require('../lib/mail').example(), delivery: { ...require('../lib/mail').example().delivery, backorder: [{ itemCode: 'X', remaining: 1 }] } }).partial, 'ook de mail meldt dan een deellevering');
   const eigen = pakbon.render({ ...d, trackingNumber: 'EIGEN BEZORGING' }, sender);
   assert.ok(eigen.includes('Eigen bezorging') && !eigen.includes('Track &amp; trace'));

@@ -179,6 +179,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const kg = (n) => n.toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' kg';
 const qty = (n) => Number(n).toLocaleString('nl-NL');
+const dayMonth = (day) => new Date(day + 'T12:00:00Z').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 const app = $('#app');
 
 let S = { sel: new Set(), joinable: [], known: null, fresh: new Set(), showOlder: false, openAt: null, state: null, delivery: null, profile: null, boxes: [], open: [], busy: false, lastScan: '', manual: false, exactProfile: null, reason: '', booked: null, already: '', noDelivery: null };
@@ -402,7 +403,7 @@ function viewMain(message = '') {
 // Een ordernummer waar (nog) geen levering bij hoort. Of de order gepickt is weet de koppeling niet,
 // dus beide gevallen staan erbij en de inpakker kiest zelf welke het is.
 function noDeliveryHtml(o) {
-  const lines = o.lines.slice(0, 5).map((l) => `<li><span class="mono">${esc(l.itemCode)}</span> ${esc(l.description)} <b>${qty(l.remaining)}${l.unit ? ' ' + esc(l.unit) : ''}</b></li>`).join('');
+  const lines = o.lines.slice(0, 5).map((l) => `<li><span class="mono">${esc(l.itemCode)}</span> ${esc(l.description)} <b>${qty(l.remaining)}${l.unit ? ' ' + esc(l.unit) : ''}</b>${l.expected ? ` · leverdatum ${esc(dayMonth(l.expected))}` : ''}</li>`).join('');
   const more = o.lines.length > 5 ? `<li>en nog ${o.lines.length - 5} ${o.lines.length - 5 === 1 ? 'regel' : 'regels'}</li>` : '';
   return `
     <section class="nodeliv" role="status">
@@ -447,7 +448,7 @@ function orderHtml(d) {
       </table></div>
       ${open.length ? `<div style="padding:14px 22px;border-top:1px solid var(--line);background:#FFF8E6">
         <div style="font-weight:600;margin-bottom:6px">Nog te leveren <span class="muted" style="font-weight:400">· niet gepickt, staat niet in deze zending</span></div>
-        ${open.map((l) => `<div style="display:flex;gap:14px;font-size:14px;padding:3px 0"><span class="mono" style="min-width:110px">${esc(l.itemCode)}</span><span style="flex:1">${esc(l.description)}${d.bundle ? ` <span class="muted">· order ${esc(l.salesOrderNumber)}</span>` : ''}</span><span class="short">${qty(l.remaining)}${l.unit ? ' ' + esc(l.unit) : ''}</span></div>`).join('')}
+        ${open.map((l) => `<div style="display:flex;gap:14px;font-size:14px;padding:3px 0"><span class="mono" style="min-width:110px">${esc(l.itemCode)}</span><span style="flex:1">${esc(l.description)}${d.bundle ? ` <span class="muted">· order ${esc(l.salesOrderNumber)}</span>` : ''}</span>${l.expected ? `<span class="muted">verwacht ${esc(dayMonth(l.expected))}</span>` : ''}<span class="short">${qty(l.remaining)}${l.unit ? ' ' + esc(l.unit) : ''}</span></div>`).join('')}
       </div>` : ''}
     </div>`;
 }

@@ -93,6 +93,8 @@ set zonder opslaglocatie in het magazijn. In testmodus: probeer 80009.
 
 Pickt de picker een regel niet (aantal 0 in de app), dan maakt Exact een levering met alleen de gepickte regels. De niet-gepickte regel staat dan niet in de levering. De terminal vraagt daarom bij elke levering ook op wat er op de verkooporder nog openstaat (`backorder` in `lib/exact.js`) en toont dat als **Nog te leveren**: in het scherm van de levering, op de geprinte pakbon en op de pdf. De klantmail krijgt dan de regel voor een deellevering. In het overzicht "Te verzenden" is dit niet te zien; daar zou het een extra aanroep per regel kosten.
 
+Bij een open regel staat **Verwacht** met een datum als de orderregel in Exact een leverdatum heeft die nog moet komen (`DeliveryDate` van de verkooporderregel). Een leverdatum van vandaag of eerder is de oorspronkelijke afspraak en wordt niet getoond: dat zou een belofte zijn die al niet gehaald is. De datum is dus zo goed als wat er in Exact op de orderregel wordt bijgehouden.
+
 ## Bundelen: meerdere leveringen in één zending
 
 Kisch verstuurt vaak meerdere orders van één klant in één doos.

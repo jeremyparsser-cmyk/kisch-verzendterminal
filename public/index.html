@@ -607,6 +607,7 @@ function viewDone(r) {
         </div>
         ${r.tracking ? `<div style="text-align:right"><div class="sub">Track &amp; trace</div><div class="mono" style="font-size:20px;font-weight:600;margin-top:2px">${esc(r.tracking)}</div></div>` : ''}
       </div>
+      ${r.labelWarning ? `<div class="banner"><b>Let op:</b> ${esc(r.labelWarning)}</div>` : ''}
       ${r.exactWarning ? `<div class="banner"><b>Let op:</b> ${esc(r.exactWarning)} Vul het nummer handmatig in bij de levering in Exact.</div>` : ''}
       ${r.noTrackingInResponse ? `<div class="banner"><b>Let op:</b> nShift gaf geen trackingnummer terug. De zending is wel geboekt onder referentie ${esc(r.reference)}.</div>` : ''}
       <div class="card steps">

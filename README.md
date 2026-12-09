@@ -54,7 +54,10 @@ Het script weigert te draaien tegen productie.
 
 De tokens staan daarna in `data/exact-token.json`. Exact geeft bij elke verversing een nieuw token uit, dus **`DATA_DIR` moet op een schijf staan die een herstart overleeft** (op Railway: een volume).
 
-### 4. Pakbon zonder printvenster
+### 4. Label vanzelf uit de printer
+Met `NSHIFT_PRINT=1` stuurt de terminal na elke geslaagde boeking het label naar de labelprinter van het pakstation (SmartPrint). Dat is een aparte stap na het boeken: lukt het printen niet, dan blijft de boeking staan en meldt het scherm dat je op Herdruk label moet klikken.
+
+### 5. Pakbon zonder printvenster
 Start Chrome op het pakstation met `--kiosk-printing`. De pakbon gaat dan zonder dialoog naar de standaardprinter van die pc. Zonder die optie verschijnt het gewone printvenster.
 
 ## Hoe de terminal kiest

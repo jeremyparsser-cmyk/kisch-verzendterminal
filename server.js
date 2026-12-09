@@ -414,7 +414,7 @@ async function ship(req, res, numbers) {
 
   let booked;
   try {
-    booked = await nshift.book(req.station, shipment);
+    booked = await nshift.book(req.station, shipment, { print: false });
   } catch (err) {
     // Het volledige antwoord van nShift bewaren: daar staat de echte oorzaak in.
     const detail = err.detail ? (typeof err.detail === 'string' ? err.detail : JSON.stringify(err.detail)).slice(0, 4000) : '';
@@ -429,7 +429,18 @@ async function ship(req, res, numbers) {
     });
   }
   step('Zending geboekt bij nShift');
-  if (booked.printed) step(`${packages.length} ${packages.length === 1 ? 'label' : 'labels'} naar de labelprinter gestuurd`);
+  // Het label gaat in een aparte stap naar de printer (NSHIFT_PRINT=1). Zo ziet een printfout er nooit
+  // uit als een mislukte boeking: de zending staat dan al bij de vervoerder en mag niet nog eens geboekt.
+  let labelWarning = '';
+  if (cfg.nshift.print) {
+    try {
+      await nshift.reprint(req.station, reference);
+      step(`${packages.length} ${packages.length === 1 ? 'label' : 'labels'} naar de labelprinter gestuurd`);
+    } catch (err) {
+      labelWarning = `Het label is niet geprint (${err.message}). De zending is wel geboekt: klik op Herdruk label, boek niet opnieuw.`;
+      console.error(`Label ${reference} niet geprint: ${err.message}`);
+    }
+  }
 
   const tracking = booked.trackingNumbers.join(', ');
   if (!tracking) store.writeJson(`antwoord-${reference}.json`, booked.raw);
@@ -475,7 +486,7 @@ async function ship(req, res, numbers) {
   );
 
   res.json({
-    ok: true, steps, reference, tracking, trackingUrl: booked.trackingUrl,
+    ok: true, steps, reference, tracking, trackingUrl: booked.trackingUrl, labelWarning,
     noTrackingInResponse: !tracking, exactWarning,
     deliveryNumber: delivery.deliveryNumber, deliveryNumbers: numbers, salesOrderNumber: delivery.salesOrderNumber,
     customer: delivery.customerName, carrier: profile.group, service: profile.label,

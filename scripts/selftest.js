@@ -242,4 +242,13 @@ assert.strictEqual(accounts.get({ id: '9', name: 'Test' }), null);
   assert.deepStrictEqual(splitStreet('Busweg 3'), { street: 'Busweg', houseNo: '3' });
   assert.deepStrictEqual(splitStreet('Plein 1945 12-B'), { street: 'Plein 1945', houseNo: '12-B' });
 }
+// Verpakkingen: halve en buitenmaatse pallet
+{
+  const pk = require('../lib/packages');
+  assert.deepStrictEqual(pk.customSize({ length: '240', width: '120,4', height: 90 }), { length: 240, width: 120, height: 90 }, 'maten van een buitenmaatse pallet');
+  assert.strictEqual(pk.customSize({ length: '240', width: '', height: 90 }), null, 'een ontbrekende maat wordt geweigerd');
+  assert.strictEqual(pk.customSize({ length: 0, width: 10, height: 10 }), null);
+  assert.ok(cfg.packageTypes.find((t) => t.code === 'HPAL' && t.kind === 'pallet'), 'halve pallet bestaat');
+  assert.ok(cfg.packageTypes.find((t) => t.code === 'XPAL' && t.custom), 'buitenmaatse pallet vraagt om maten');
+}
 Promise.resolve(module.exports).then(() => console.log('Alles in orde.'), (err) => { console.error(err); process.exit(1); });

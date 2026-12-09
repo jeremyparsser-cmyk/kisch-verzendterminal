@@ -9,6 +9,7 @@ const exact = cfg.mock ? mock.exact : require('./lib/exact');
 const nshift = cfg.mock ? mock.nshift : require('./lib/nshift');
 const { buildShipment } = require('./lib/nshift');
 const accounts = require('./lib/accounts');
+const packageDefaults = require('./lib/packages');
 const pakbon = require('./lib/pakbon');
 const mail = require('./lib/mail');
 const pakbonPdf = require('./lib/pakbon-pdf');
@@ -89,6 +90,7 @@ app.post('/api/logout', (req, res) => {
 // ---------- algemene gegevens voor het scherm ----------
 app.get('/api/state', (req, res) => {
   const st = currentStation(req);
+  const packageWeights = packageDefaults.weights();
   const senderComplete = Boolean(cfg.sender.houseNo && cfg.sender.zipCode);
   res.json({
     mock: cfg.mock,
@@ -98,13 +100,27 @@ app.get('/api/state', (req, res) => {
     stations: cfg.stations.map((s) => ({ id: s.id, name: s.name })),
     profiles: cfg.profiles.map(({ code, group, label, countries, carrier }) => ({ code, group, label, countries, carrier: Boolean(carrier) })),
     defaultProfile: cfg.defaultProfile,
-    packageTypes: cfg.packageTypes.map(({ code, label, kind }) => ({ code, label, kind })),
+    packageTypes: cfg.packageTypes.map(({ code, label, kind, custom }) => ({ code, label, kind, custom: Boolean(custom), defaultWeight: packageWeights[code] })),
     carrierRule: cfg.carrierRule,
     exactConnected: exact.isConnected(),
     dryRun: !cfg.mock && !cfg.exact.writeback,
     senderComplete: cfg.mock || senderComplete,
     shippedToday: shippedToday(),
   });
+});
+
+// Standaardgewicht per verpakking (instellingenscherm).
+app.get('/api/package-defaults', requireStation, (req, res) => {
+  const w = packageDefaults.weights();
+  res.json({ types: cfg.packageTypes.map((t) => ({ code: t.code, label: t.label, defaultWeight: w[t.code] })) });
+});
+app.post('/api/package-defaults', requireStation, (req, res) => {
+  try {
+    const w = packageDefaults.save((req.body || {}).weights);
+    res.json({ ok: true, types: cfg.packageTypes.map((t) => ({ code: t.code, label: t.label, defaultWeight: w[t.code] })) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
 });
 
 // Controle van de instellingen: alleen namen en ja/nee, nooit waarden.
@@ -385,9 +401,14 @@ async function ship(req, res, numbers) {
   // Pakketten controleren
   const packages = (Array.isArray(b.packages) ? b.packages : []).map((p) => {
     const type = cfg.packageTypes.find((t) => t.code === p.type) || cfg.packageTypes[0];
-    return { ...type, weight: Number(String(p.weight).replace(',', '.')) };
+    // Buitenmaats: de maten komen van de inpakker, niet uit de lijst.
+    const size = type.custom ? packageDefaults.customSize(p) : {};
+    return { ...type, ...(size || {}), badSize: type.custom && !size, weight: Number(String(p.weight).replace(',', '.')) };
   });
   if (!packages.length || packages.length > 30) return res.status(400).json({ error: 'Geef minimaal één doos op.' });
+  if (packages.some((p) => p.badSize)) {
+    return res.status(400).json({ error: 'Vul bij een buitenmaatse pallet de lengte, breedte en hoogte in (in cm).', field: 'size' });
+  }
   if (packages.some((p) => !(p.weight > 0) || p.weight > 1000)) {
     return res.status(400).json({ error: 'Vul bij elke doos een gewicht in.', field: 'weight' });
   }

@@ -67,6 +67,11 @@ Start Chrome op het pakstation met `--kiosk-printing`. De pakbon gaat dan zonder
 - **Afhalen**: er wordt niets geboekt. De terminal zet `AFGEHAALD` in het trackingveld, zodat de levering uit de open lijst verdwijnt, en print de pakbon.
 - **Referentie bij nShift**: `GL` + levernummer. Bij een nieuwe poging na een fout komt er `-2`, `-3` achter, omdat nShift elke referentie maar één keer accepteert.
 
+## Verpakkingen en gewicht
+
+- Verpakkingen staan in `lib/config.js` (`packageTypes`): dozen S, M en L, pallet, **halve pallet** (80 × 60), **buitenmaatse pallet** en bundels van 2, 4 en 6 meter. Bij een buitenmaatse pallet vult de inpakker lengte, breedte en hoogte in cm in; zonder maten wordt er niet geboekt.
+- **Standaardgewicht per verpakking**: in te stellen onder Instellingen (`/instellingen.html`, opgeslagen in `verpakkingen.json`). De terminal vult het in bij een nieuwe doos en de inpakker kan het overtypen. Er zijn geen ingebouwde waarden: een leeg vak betekent dat het gewicht getypt moet worden. Echte gewichten per artikel kan de terminal niet uitrekenen zolang die in Exact niet zijn ingevuld.
+
 ## Directe link vanuit Exact
 
 `/?levering=137654` opent de terminal direct op die levering. `/?order=301881` zoekt op verkoopordernummer en pakt de nieuwste levering van die order die nog niet verzonden is. De Flex-knop **Verzenden** op de verkooporder in Exact Online gebruikt de tweede vorm; zie `exact/README.md` voor het bestand en wat er getest is.

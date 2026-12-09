@@ -85,6 +85,8 @@ select,input.f{width:100%;height:44px;border:1px solid var(--line);border-radius
 .box label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
 .box input{font:600 15px var(--sans)}
 .box input.bad{border:2px solid var(--red);background:#fff}
+.box .size{grid-column:2/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:end}
+.box .size span{grid-column:1/-1;font-size:12px;color:var(--muted)}
 .sum{border-top:1px solid var(--soft);padding-top:16px;display:flex;flex-direction:column;gap:8px;font-size:14px}
 .sum div{display:flex;justify-content:space-between;gap:12px}
 .primary{min-height:58px;border-radius:999px;border:0;background:var(--yellow);color:var(--ink);font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center;gap:12px;width:100%}
@@ -183,6 +185,12 @@ const dayMonth = (day) => new Date(day + 'T12:00:00Z').toLocaleDateString('nl-NL
 const app = $('#app');
 
 let S = { sel: new Set(), joinable: [], known: null, fresh: new Set(), showOlder: false, openAt: null, state: null, delivery: null, profile: null, boxes: [], open: [], busy: false, lastScan: '', manual: false, exactProfile: null, reason: '', booked: null, already: '', noDelivery: null };
+
+// Een nieuwe doos krijgt het standaardgewicht van zijn verpakking (instellingenscherm), als dat er is.
+// "auto" onthoudt dat het gewicht niet getypt is: wisselt de verpakking, dan wisselt het mee.
+const typeOf = (code) => S.state.packageTypes.find((t) => t.code === code) || {};
+const defWeight = (code) => { const w = typeOf(code).defaultWeight; return w ? String(w).replace('.', ',') : ''; };
+const newBox = (type) => ({ type, weight: defWeight(type), auto: true });
 
 // Huisregel voor de vervoerder. Eén doos: PostNL. Twee of meer colli, een pallet
 // of een bundel: Parts Express. Een leveringswijze uit Exact of een keuze van de
@@ -478,6 +486,7 @@ function shipHtml(d) {
           <div class="box"><b>Doos ${i + 1}</b>
             <label>Verpakking<select data-type="${i}">${S.state.packageTypes.map((t) => `<option value="${esc(t.code)}" ${t.code === b.type ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select></label>
             <label>Gewicht (kg)<input class="f" data-weight="${i}" inputmode="decimal" autocomplete="off" value="${esc(b.weight)}"></label>
+            ${typeOf(b.type).custom ? `<div class="size"><span>Maten in cm</span>${[['length', 'Lengte'], ['width', 'Breedte'], ['height', 'Hoogte']].map(([k, l]) => `<label>${l}<input class="f" data-size="${i}" data-dim="${k}" inputmode="numeric" autocomplete="off" value="${esc(b[k] || '')}"></label>`).join('')}</div>` : ''}
           </div>`).join('')}
       </div>
       <div class="sum">
@@ -498,16 +507,17 @@ function bindShip() {
   const service = $('#service'); if (service) service.onchange = () => { S.profile = service.value; S.manual = true; viewMain(); };
   const less = $('#less'), more = $('#more');
   if (less) less.onclick = () => { if (S.boxes.length > 1) { S.boxes.pop(); applyRule(); viewMain(); } };
-  if (more) more.onclick = () => { if (S.boxes.length < 30) { S.boxes.push({ type: S.boxes.at(-1).type, weight: '' }); applyRule(); viewMain(); focusWeight(S.boxes.length - 1); } };
-  app.querySelectorAll('[data-type]').forEach((el) => (el.onchange = () => { const i = Number(el.dataset.type); S.boxes[i].type = el.value; applyRule(); viewMain(); focusWeight(i); }));
+  if (more) more.onclick = () => { if (S.boxes.length < 30) { S.boxes.push(newBox(S.boxes.at(-1).type)); applyRule(); viewMain(); focusWeight(S.boxes.length - 1); } };
+  app.querySelectorAll('[data-type]').forEach((el) => (el.onchange = () => { const i = Number(el.dataset.type); S.boxes[i].type = el.value; if (S.boxes[i].auto || !S.boxes[i].weight) { S.boxes[i].weight = defWeight(el.value); S.boxes[i].auto = true; } applyRule(); viewMain(); focusWeight(i); }));
   app.querySelectorAll('[data-weight]').forEach((el) => {
     el.oninput = () => {
-      S.boxes[el.dataset.weight].weight = el.value; el.classList.remove('bad');
+      S.boxes[el.dataset.weight].weight = el.value; S.boxes[el.dataset.weight].auto = false; el.classList.remove('bad');
       const t = S.boxes.reduce((s, b) => s + (parseFloat(String(b.weight).replace(',', '.')) || 0), 0);
       $('#totalW').textContent = kg(t);
     };
     el.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); const n = app.querySelector(`[data-weight="${Number(el.dataset.weight) + 1}"]`); n ? n.focus() : $('#go').focus(); } };
   });
+  app.querySelectorAll('[data-size]').forEach((el) => { el.oninput = () => { S.boxes[el.dataset.size][el.dataset.dim] = el.value; el.classList.remove('bad'); }; });
   app.querySelectorAll('[data-join]').forEach((b) => (b.onclick = () => join(b.dataset.join)));
   $('#go').onclick = () => ship();
   if ($('#force')) $('#force').onclick = () => ship(S.overrides || undefined, true);
@@ -528,7 +538,7 @@ async function find(q, type = '') {
     S.delivery = r.delivery;
     S.joinable = r.joinable || [];
     S.sel.clear();
-    S.boxes = [{ type: 'M', weight: '' }];
+    S.boxes = [newBox('M')];
     S.manual = false; S.exactProfile = r.suggestedProfile ? r.suggestedProfile.code : null;
     S.booked = r.bookedBefore || null; S.already = '';
     applyRule();
@@ -548,6 +558,8 @@ async function ship(overrides, force) {
   if (!pickup) {
     const bad = S.boxes.findIndex((b) => !(parseFloat(String(b.weight).replace(',', '.')) > 0));
     if (bad >= 0) { const el = app.querySelector(`[data-weight="${bad}"]`); if (el) { el.classList.add('bad'); el.focus(); } const m = $('#shipMsg'); if (m) m.textContent = `Vul het gewicht van doos ${bad + 1} in.`; return; }
+    const noSize = app.querySelector('[data-size]') && Array.from(app.querySelectorAll('[data-size]')).find((el) => !(parseFloat(el.value.replace(',', '.')) >= 1));
+    if (noSize) { noSize.classList.add('bad'); noSize.focus(); const m = $('#shipMsg'); if (m) m.textContent = `Vul de maten van doos ${Number(noSize.dataset.size) + 1} in, in cm.`; return; }
   }
   S.busy = true; if ($('#go')) { $('#go').disabled = true; }
   try {

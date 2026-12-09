@@ -45,6 +45,9 @@ form button[disabled]{opacity:.6;cursor:progress}
   <h1>nShift-account per pakstation</h1>
   <p id="intro">Vul per pakstation de login van nShift Transsmart in. De terminal test de login meteen en bewaart het wachtwoord versleuteld. Het wachtwoord is daarna nergens meer in te zien.</p>
   <div id="stations"></div>
+  <h1 style="margin-top:36px">Standaardgewicht per verpakking</h1>
+  <p>Vul per verpakking een gewicht in dat de terminal alvast invult. De inpakker kan het altijd overtypen. Laat een vak leeg als het gewicht steeds getypt moet worden. Het ingevulde gewicht gaat naar de vervoerder.</p>
+  <section class="card"><form id="weights" autocomplete="off"></form></section>
 </main>
 <script>
 const $ = (s, el = document) => el.querySelector(s);
@@ -94,6 +97,30 @@ async function load() {
   });
 }
 load();
+
+async function loadWeights() {
+  const form = $('#weights');
+  const res = await fetch('/api/package-defaults');
+  if (!res.ok) { form.parentElement.hidden = true; return; }
+  const data = await res.json();
+  form.innerHTML = data.types.map((t) => `<label>${esc(t.label)} (kg)<input name="${esc(t.code)}" inputmode="decimal" autocomplete="off" value="${t.defaultWeight ? esc(String(t.defaultWeight).replace('.', ',')) : ''}"></label>`).join('') + '<button type="submit">Opslaan</button><div class="msg" role="status"></div>';
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = $('button', form), msg = $('.msg', form);
+    const weights = Object.fromEntries(new FormData(form).entries());
+    btn.disabled = true; msg.className = 'msg'; msg.textContent = '';
+    try {
+      const r = await fetch('/api/package-defaults', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ weights }) });
+      const j = await r.json();
+      msg.className = 'msg ' + (r.ok ? 'ok' : 'err');
+      msg.textContent = r.ok ? 'Opgeslagen. Het geldt vanaf de volgende levering die je opent.' : j.error;
+    } catch (err) {
+      msg.className = 'msg err'; msg.textContent = 'De terminal is niet bereikbaar. Probeer het opnieuw.';
+    }
+    btn.disabled = false;
+  };
+}
+loadWeights();
 </script>
 </body>
 </html>

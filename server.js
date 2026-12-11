@@ -413,6 +413,9 @@ async function ship(req, res, numbers) {
     if (d.trackingNumber && !b.force) {
       return res.status(409).json({ error: `${many ? `Levering ${d.deliveryNumber}` : 'Deze levering'} is al verzonden (${d.trackingNumber}).`, alreadyShipped: true });
     }
+    if (d.legacy && !b.force) {
+      return res.status(409).json({ error: `${many ? `Levering ${d.deliveryNumber}` : 'Deze levering'} is van vóór de overstap en is door BizBloqs verzonden.`, alreadyShipped: true });
+    }
     // Exact weet niet altijd dat er geboekt is: in een droogloop wordt niets teruggeschreven,
     // en terugschrijven kan mislukken. Daarom ook het eigen verzendlog nakijken.
     const before = store.bookedBefore(d.deliveryNumber, scope);

@@ -505,6 +505,7 @@ function orderHtml(d) {
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">${d.handover ? `<div class="pill" style="background:#120624;color:#fff">${esc(d.handover)}: niet inpakken voor verzending</div>` : ''}<div class="pill ${complete ? '' : 'warn'}">${complete ? ICON.check + 'Volledig gepickt' : 'Deellevering'}</div></div>
       </div>
+      ${d.legacy && !d.trackingNumber ? '<div class="banner" style="margin-top:16px"><b>Let op:</b> deze levering is van vóór de overstap en is door BizBloqs verzonden. Verzend hem niet opnieuw.</div>' : ''}
       ${d.trackingNumber ? `<div class="banner" style="margin-top:16px"><b>Let op:</b> deze levering is al verzonden (${esc(d.trackingNumber)}).</div>`
         : S.booked ? `<div class="banner" style="margin-top:16px"><b>Let op:</b> ${esc(S.booked.text)} In Exact staat nog geen trackingnummer.</div>` : ''}
       <div class="two">

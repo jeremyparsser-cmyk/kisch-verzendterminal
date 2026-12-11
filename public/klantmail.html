@@ -183,7 +183,7 @@ async function preview() {
     $('#previewMsg').textContent = '';
     $('#subject').textContent = r.subject;
     $('#from').textContent = r.from;
-    $('#to').textContent = r.testTo ? `${r.testTo} (testadres; in ${r.environment} gaat er niets naar de klant)` : (r.to || 'Geen mailadres bij "Leveren aan": er gaat geen mail uit');
+    $('#to').textContent = r.testTo ? `${r.testTo} (testadres; in ${r.environment} gaat er niets naar de klant)` : (r.to || 'Geen mailadres bij de klant in Exact: er gaat geen mail uit');
     const att = $('#attachment'); att.textContent = '';
     if (r.attachment) { const a = document.createElement('a'); a.href = r.attachment.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = r.attachment.name; att.append(a, ' (pdf, tik om te bekijken)'); }
     else att.textContent = 'Geen';
@@ -203,7 +203,7 @@ async function boot() {
     $('#status').hidden = false;
     $('#status').innerHTML = data.testTo
       ? `<b>Versturen staat aan, in testmodus.</b> Na elke boeking gaat de mail naar ${data.testTo}, nooit naar de klant. In het onderwerp staat waar hij in productie heen zou gaan.`
-      : '<b>Versturen staat aan.</b> Na elke boeking gaat de mail naar het mailadres van "Leveren aan" in Exact.';
+      : '<b>Versturen staat aan.</b> Na elke boeking gaat de mail naar het mailadres van "Leveren aan" in Exact. Is "Besteld door" een andere relatie, dan gaat hij naar wie besteld heeft.';
     if (!data.sendOnBooking) $('#status').innerHTML += ' <b>Automatisch versturen na een boeking staat uit</b> (MAIL_SEND=0).';
     $('#testRow').hidden = false;
     $('#testHint').textContent = `Stuurt het opgeslagen sjabloon met het gekozen voorbeeld naar ${data.testTo || 'het testadres'}. Sla wijzigingen eerst op.`;

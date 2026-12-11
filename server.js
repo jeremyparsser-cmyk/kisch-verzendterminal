@@ -8,6 +8,7 @@ const mock = require('./lib/mock');
 const exact = cfg.mock ? mock.exact : require('./lib/exact');
 const nshift = cfg.mock ? mock.nshift : require('./lib/nshift');
 const { buildShipment } = require('./lib/nshift');
+const { formatZip, parseRemarkAddress, sameAddress } = require('./lib/address');
 const accounts = require('./lib/accounts');
 const packageDefaults = require('./lib/packages');
 const pakbon = require('./lib/pakbon');
@@ -189,7 +190,7 @@ app.get('/api/find', requireStation, wrap(async (req, res) => {
     const details = await loadDeliveries(numbers);
     const before = details.map((d) => store.bookedBefore(d.deliveryNumber, scope)).find(Boolean);
     return res.json({
-      delivery: merge(details),
+      delivery: withSuggestion(merge(details)),
       bookedBefore: before ? { at: before.at, text: alreadyText(before) } : null,
       suggestedProfile: suggestProfile(details[0]),
       others: [],
@@ -219,7 +220,7 @@ app.get('/api/find', requireStation, wrap(async (req, res) => {
   }
   // Bij meerdere leveringen op één order: neem de nieuwste die nog niet verzonden is.
   const target = found.find((d) => !d.trackingNumber) || found[0];
-  const detail = await exact.deliveryDetail(target);
+  const detail = withSuggestion(await exact.deliveryDetail(target));
   const before = store.bookedBefore(target.deliveryNumber, scope);
   res.json({
     delivery: detail,
@@ -232,6 +233,33 @@ app.get('/api/find', requireStation, wrap(async (req, res) => {
     joinable: detail.trackingNumber || before ? [] : joinableFor(detail),
   });
 }));
+
+// Kantoor zet bij klanten zonder vast afleveradres het adres in de opmerking van de order; "Leveren aan"
+// is dan de verzameldebiteur "Adres in opmerking" met postcode 0000AA. Herkent de terminal in de
+// opmerking een adres dat afwijkt van het adres uit Exact, dan gaat het als voorstel mee naar het
+// scherm. De inpakker kiest; er wordt nooit vanzelf naar het voorstel geboekt.
+function remarkAddress(d) {
+  const text = [...new Set([d.remarks, d.orderRemarks].map((x) => String(x || '').trim()).filter(Boolean))].join('\n');
+  const found = parseRemarkAddress(text);
+  return found && !sameAddress(found, d.receiver) ? found : null;
+}
+// Staat er in Exact geen bruikbaar afleveradres (geen straat, of de nep-postcode 0000AA)?
+const addressMissing = (d) => !String((d.receiver || {}).street || '').trim() || /^0{4}/.test(String((d.receiver || {}).zipCode || '').trim());
+function withSuggestion(delivery) {
+  const found = remarkAddress(delivery);
+  const out = { ...delivery, addressMissing: addressMissing(delivery) };
+  if (found) out.suggestedReceiver = { ...found, name: found.name || delivery.orderedBy || (delivery.receiver || {}).name || delivery.customerName || '' };
+  return out;
+}
+
+// Het adres waar een zending echt heen is gegaan, als de inpakker het voor die zending heeft aangepast.
+// Staat in het verzendlog, zodat de pakbon en de pdf bij de mail hetzelfde adres tonen als het label.
+const ADDRESS_FIELDS = ['name', 'street', 'houseNo', 'zipCode', 'city', 'country'];
+function withShippedAddress(delivery, deliveryNumber) {
+  const booked = store.bookedBefore(deliveryNumber, scope);
+  if (!booked || !booked.receiver) return delivery;
+  return { ...delivery, receiver: { ...delivery.receiver, addressLine2: '', rawStreet: '', ...booked.receiver }, receiverChanged: true };
+}
 
 // Staat er in Exact een leveringswijze die gelijk is aan een profielcode, dan gaat
 // die voor. Anders kiest het scherm op basis van de huisregel (aantal en soort colli).
@@ -255,9 +283,13 @@ class BundleError extends Error {}
 // Zelfde klant en zelfde afleveradres? Spaties, punten en hoofdletters tellen niet mee.
 function addressKey(d) {
   const r = d.receiver || {};
-  return [d.customerCode, r.rawStreet || `${r.street || ''} ${r.houseNo || ''}`, r.zipCode, r.city, r.country]
-    .map((x) => String(x || '').toLowerCase().replace(/[\s.,]/g, ''))
-    .join('|');
+  const flat = (x) => String(x || '').toLowerCase().replace(/[\s.,]/g, '');
+  const base = [d.customerCode, r.rawStreet || `${r.street || ''} ${r.houseNo || ''}`, r.zipCode, r.city, r.country].map(flat).join('|');
+  // Adres in de opmerking: dat adres telt mee, anders zouden alle orders van de verzameldebiteur
+  // "Adres in opmerking" bij elkaar in één zending kunnen. Geen adres te vinden: dan staat de levering op zichzelf.
+  const found = remarkAddress(d);
+  if (found) return `${base}|opm:${flat(found.zipCode)}${flat(found.houseNo)}`;
+  return addressMissing(d) ? `${base}|lev:${d.deliveryNumber}` : base;
 }
 
 async function loadDeliveries(numbers) {
@@ -288,6 +320,7 @@ function merge(details) {
     })),
     lines: details.flatMap((d) => d.lines.map((l) => ({ ...l, deliveryNumber: d.deliveryNumber, salesOrderNumber: l.salesOrderNumber || d.salesOrderNumber }))),
     remarks: [...new Set(details.map((d) => (d.remarks || '').trim()).filter(Boolean))].join('\n'),
+    orderRemarks: [...new Set(details.map((d) => (d.orderRemarks || '').trim()).filter(Boolean))].join('\n'),
     backorder: details.flatMap((d) => d.backorder || []),
     trackingNumber: (details.find((d) => d.trackingNumber) || {}).trackingNumber || '',
   };
@@ -385,10 +418,26 @@ async function ship(req, res, numbers) {
     const before = store.bookedBefore(d.deliveryNumber, scope);
     if (before && !b.force) return res.status(409).json({ error: (many ? `Levering ${d.deliveryNumber}: ` : '') + alreadyText(before), alreadyShipped: true });
   }
-  const delivery = merge(details);
-  const key = addressKey(details[0]);
+  let delivery = merge(details);
+  // Adres: een correctie of een ander afleveradres van de inpakker geldt alleen voor deze zending.
+  const receiver = { ...delivery.receiver };
+  for (const k of ['name', 'street', 'houseNo', 'zipCode', 'city', 'country', 'contact', 'phone', 'email']) {
+    if (b.receiver && typeof b.receiver[k] === 'string' && b.receiver[k].trim()) receiver[k] = b.receiver[k].trim().slice(0, 80);
+  }
+  // Gaat de zending naar iemand anders, dan hoort de contactpersoon van de klant daar niet bij.
+  const norm = (x) => String(x || '').toLowerCase().replace(/[\s.,]/g, '');
+  if (norm(receiver.name) !== norm((delivery.receiver || {}).name) && !(b.receiver && String(b.receiver.contact || '').trim())) receiver.contact = '';
+  receiver.country = String(receiver.country || 'NL').toUpperCase().slice(0, 2);
+  receiver.zipCode = formatZip(receiver.zipCode, receiver.country);
+  const changed = ADDRESS_FIELDS.some((k) => norm(receiver[k]) !== norm((delivery.receiver || {})[k]));
+  const shippedTo = changed ? Object.fromEntries([...ADDRESS_FIELDS, 'contact', 'phone'].map((k) => [k, receiver[k] || ''])) : undefined;
+  if (changed) { receiver.addressLine2 = ''; receiver.rawStreet = ''; delivery = { ...delivery, receiver, receiverChanged: true }; }
+  // Met een aangepast adres mag een latere levering van dezelfde klant er niet vanzelf bij: die gaat
+  // misschien naar het adres uit Exact. Daarom telt het aangepaste adres mee in de sleutel.
+  // Is het aangepaste adres precies het adres uit de opmerking, dan is de sleutel al goed.
+  const key = addressKey(details[0]) + (changed && !sameAddress(receiver, remarkAddress(details[0])) ? `|naar:${norm(receiver.zipCode)}${norm(receiver.houseNo)}` : '');
   const bundle = many ? numbers : undefined;
-  const base = (d) => ({ station: req.station.name, deliveryNumber: d.deliveryNumber, salesOrderNumber: d.salesOrderNumber, customer: d.customerName, customerCode: d.customerCode, addressKey: key, bundle });
+  const base = (d) => ({ station: req.station.name, deliveryNumber: d.deliveryNumber, salesOrderNumber: d.salesOrderNumber, customer: d.customerName, customerCode: d.customerCode, addressKey: key, bundle, receiver: shippedTo });
 
   const profile = cfg.profiles.find((p) => p.code === b.profile);
   if (!profile) return res.status(400).json({ error: 'Kies een vervoerder.' });
@@ -418,11 +467,6 @@ async function ship(req, res, numbers) {
     return res.status(400).json({ error: 'Vul bij elke doos een gewicht in.', field: 'weight' });
   }
 
-  // Adres: eventuele correctie van de inpakker geldt alleen voor deze zending.
-  const receiver = { ...delivery.receiver };
-  for (const k of ['name', 'street', 'houseNo', 'zipCode', 'city', 'country', 'contact', 'phone', 'email']) {
-    if (b.receiver && typeof b.receiver[k] === 'string' && b.receiver[k].trim()) receiver[k] = b.receiver[k].trim().slice(0, 80);
-  }
   const missing = ['name', 'street', 'zipCode', 'city', 'country'].filter((k) => !receiver[k]);
   if (missing.length) {
     return res.status(400).json({ error: 'Het afleveradres is niet compleet.', addressProblem: true, receiver });
@@ -544,7 +588,7 @@ app.post('/api/join', requireStation, wrap(async (req, res) => {
     const wrote = await writeBack(detail.id, value);
     log({
       ok: true, added: true, station: req.station.name, deliveryNumber: detail.deliveryNumber, salesOrderNumber: detail.salesOrderNumber,
-      customer: detail.customerName, customerCode: detail.customerCode, addressKey: first.addressKey,
+      customer: detail.customerName, customerCode: detail.customerCode, addressKey: first.addressKey, receiver: first.receiver,
       reference: first.reference, group: first.group, profile: first.profile, tracking: first.tracking, trackingUrl: first.trackingUrl || '',
       packages: 0, weight: 0,
     });
@@ -618,7 +662,7 @@ async function sendTrackingMail({ delivery, first, carrier, packages, trackingNu
     const real = brevo.validEmail(found.email) ? found.email : '';
     const test = forceTest || !toCustomer;
     const to = test ? cfg.mail.testTo : real;
-    if (!to) return { ok: false, skipped: 'Geen mailadres bij "Leveren aan": er is geen mail verstuurd.', real };
+    if (!to) return { ok: false, skipped: 'Geen mailadres bij de klant in Exact: er is geen mail verstuurd.', real };
     const out = mail.render(mail.load(), { delivery, carrier, packages, trackingNumbers, trackingUrl, sender: cfg.sender, replyTo: cfg.mail.replyTo });
     const attachments = [];
     if (out.attachPakbon) {
@@ -651,7 +695,7 @@ app.post('/api/mail-test', requireStation, wrap(async (req, res) => {
     const booked = store.bookedBefore(details[0].deliveryNumber, scope);
     const profile = cfg.profiles.find((p) => p.code === (booked && booked.profile));
     const tracking = booked && booked.tracking && !noCarrier(booked.tracking) ? booked.tracking.split(', ') : [];
-    args = { delivery: merge(details), first: details[0], carrier: profile ? profile.group : '', packages: (booked && booked.packages) || tracking.length || 1, trackingNumbers: tracking, trackingUrl: (booked && booked.trackingUrl) || '' };
+    args = { delivery: withShippedAddress(merge(details), details[0].deliveryNumber), first: details[0], carrier: profile ? profile.group : '', packages: (booked && booked.packages) || tracking.length || 1, trackingNumbers: tracking, trackingUrl: (booked && booked.trackingUrl) || '' };
   } else {
     const ex = mail.example({ partial: Boolean(b.partial), parcels: b.parcels === 2 ? 2 : 1 });
     args = { ...ex, first: null };
@@ -690,7 +734,7 @@ app.post('/api/mail-preview', requireStation, wrap(async (req, res) => {
     const found = await exact.findDeliveries(b.deliveryNumber);
     const head = found.find((d) => String(d.deliveryNumber) === String(b.deliveryNumber).replace(/\D/g, ''));
     if (!head) return res.status(404).json({ error: `Levering ${String(b.deliveryNumber).slice(0, 20)} is niet gevonden in Exact.` });
-    const delivery = await exact.deliveryDetail(head);
+    const delivery = withShippedAddress(await exact.deliveryDetail(head), head.deliveryNumber);
     const booked = store.bookedBefore(delivery.deliveryNumber, scope);
     const profile = cfg.profiles.find((p) => p.code === (booked && booked.profile));
     const real = (t) => (t && !noCarrier(t) ? t.split(', ') : null);
@@ -702,7 +746,7 @@ app.post('/api/mail-preview', requireStation, wrap(async (req, res) => {
       trackingNumbers: tracking,
       trackingUrl: (booked && booked.trackingUrl) || '',
     };
-    to = (await exact.mailAddress(head)).email || '';
+    to = (await exact.mailAddress(delivery)).email || '';
     pdfUrl = `/pakbon/${encodeURIComponent(delivery.deliveryNumber)}.pdf`;
   }
   const out = mail.render(template, { ...data, sender: cfg.sender, replyTo: cfg.mail.replyTo });
@@ -728,7 +772,7 @@ app.get('/pakbon/:number(\\d+).pdf', requireStation, wrap(async (req, res) => {
     if (!(err instanceof BundleError)) throw err;
     try { details = await loadDeliveries([number]); } catch (err2) { return res.status(404).send('Levering niet gevonden.'); }
   }
-  const delivery = merge(details);
+  const delivery = withShippedAddress(merge(details), number);
   const booked = store.bookedBefore(number, scope);
   const trackingNumbers = booked && booked.tracking && !noCarrier(booked.tracking) ? booked.tracking.split(', ') : [];
   sendPdf(res, `Pakbon ${details.map((d) => d.deliveryNumber).join('+')}.pdf`, await pakbonPdf.build(delivery, cfg.sender, { trackingNumbers }));
@@ -748,7 +792,7 @@ app.get('/pakbon/:number', requireStation, wrap(async (req, res) => {
     // Bundel niet meer compleet op te halen: dan in elk geval de pakbon van deze levering.
     try { details = await loadDeliveries([number]); } catch (err2) { return res.status(404).send('Levering niet gevonden.'); }
   }
-  res.type('html').send(pakbon.render(merge(details), cfg.sender));
+  res.type('html').send(pakbon.render(withShippedAddress(merge(details), number), cfg.sender));
 }));
 
 // Voor pagina's die je in de adresbalk opent: wie niet is aangemeld gaat naar het aanmeldscherm.

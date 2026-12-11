@@ -181,3 +181,27 @@ Getest in de demo-administratie op 1-12-2026:
 - **Artikelen per opslaglocatie**: zelfde stappen. Een artikel mag op meer dan één locatie staan.
 - **Voorraadtelling**: geen kopregel in het bestand; in de wizard "Ja", "Aan een veranderende waarde", kolom 1, en dan de kolommen koppelen zoals bovenin het script staat. De telling komt als concept binnen en moet daarna in Exact verwerkt worden. Verwerken boekt de verschillen op de tegenrekening voorraad (voorraadverschillen).
 - De app vindt een locatie ook op de omschrijving. Daardoor werken de bestaande stellinglabels (met de volledige code in de barcode) zonder aanpassing.
+
+## Adres in de opmerking
+
+Voor klanten zonder vast afleveradres boekt kantoor de order met "Leveren aan" op de verzameldebiteur
+"Adres in opmerking" (postcode 0000AA) en zet het adres in de opmerking van de order:
+
+```
+Naam
+t.a.v. …
+Straat 12
+1234 AB Plaats
+```
+
+- De terminal leest de opmerking van de order en van de levering. Herkent hij er één Nederlands adres in,
+  dan staat dat als voorstel op het scherm. De inpakker kiest "Naar dit adres" of past het eerst aan.
+  Zonder keuze kan er niet verzonden worden.
+- Geen adres herkend (twee postcodes, buitenland, vrije tekst) en ook geen adres in Exact: het formulier
+  "Ander afleveradres" opent vanzelf.
+- Bij elke levering staat de link "Ander afleveradres". Het adres geldt alleen voor die zending; in Exact
+  verandert niets. Het staat in het verzendlog (`receiver`), zodat label, pakbon en de pdf bij de mail
+  hetzelfde adres tonen.
+- Leveringen van de verzameldebiteur gaan alleen samen in één zending als het adres in de opmerking gelijk is.
+- De track & trace-mail gaat naar "Besteld door" als dat een andere relatie is dan "Leveren aan"
+  (eerst de contactpersoon van de order, dan de relatie). Anders naar "Leveren aan", zoals voorheen.

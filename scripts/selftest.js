@@ -257,4 +257,26 @@ assert.strictEqual(cfg.handover(''), '');
   assert.ok(cfg.packageTypes.find((t) => t.code === 'HPAL' && t.kind === 'pallet'), 'halve pallet bestaat');
   assert.ok(cfg.packageTypes.find((t) => t.code === 'XPAL' && t.custom), 'buitenmaatse pallet vraagt om maten');
 }
+// Adres in de opmerking van de order: een voorstel, alleen als het zonder gokken kan.
+{
+  const { parseRemarkAddress, sameAddress } = require('../lib/address');
+  const a = parseRemarkAddress('Afleveradres: Jan de Vries, Dorpsstraat 12a, 1234 AB Utrecht');
+  assert.deepStrictEqual(a, { name: 'Jan de Vries', contact: '', street: 'Dorpsstraat', houseNo: '12a', zipCode: '1234 AB', city: 'Utrecht', country: 'NL', phone: '' });
+  const b = parseRemarkAddress('Leveren aan:\nBouwbedrijf Pietersen\nt.a.v. Kees\nIndustrieweg 4\n1505hk Zaandam\ntel 06-12345678');
+  assert.strictEqual(b.name, 'Bouwbedrijf Pietersen');
+  assert.strictEqual(b.contact, 'Kees');
+  assert.strictEqual(`${b.street} ${b.houseNo} ${b.zipCode} ${b.city}`, 'Industrieweg 4 1505 HK Zaandam');
+  assert.strictEqual(b.phone, '0612345678');
+  const c = parseRemarkAddress('Graag voor 12 uur leveren. Adres: Plein 1945 12-B, 1071 AA Amsterdam Nederland');
+  assert.strictEqual(`${c.street}|${c.houseNo}|${c.city}`, 'Plein 1945|12-B|Amsterdam', 'zin voor het adres telt niet mee');
+  assert.strictEqual(parseRemarkAddress('T. Tester - Lange Nieuwstraat 101 bis - 3512 PN Utrecht. Bellen voor levering').city, 'Utrecht');
+  assert.strictEqual(parseRemarkAddress('Levering vóór 12:00. Bel bij afwijkende levertijd.'), null, 'geen adres, geen voorstel');
+  assert.strictEqual(parseRemarkAddress('Molenweg 3 9999 XX Stitswerd, retour naar 1041 BC Amsterdam'), null, 'twee postcodes: niet gokken');
+  assert.strictEqual(parseRemarkAddress('Mevr. Jansen\nKerkstraat 5\n2000 Antwerpen'), null, 'buitenland: met de hand');
+  assert.strictEqual(parseRemarkAddress('order 2025 AB123 spoed'), null);
+  assert.strictEqual(parseRemarkAddress('1234 AB Utrecht'), null, 'zonder straat geen voorstel');
+  assert.strictEqual(parseRemarkAddress(''), null);
+  assert.ok(sameAddress({ zipCode: '1234 ab', houseNo: '12 A' }, { zipCode: '1234AB', houseNo: '12a' }));
+  assert.ok(!sameAddress({ zipCode: '1234 AB', houseNo: '12' }, { zipCode: '1234 AB', houseNo: '14' }));
+}
 Promise.resolve(module.exports).then(() => console.log('Alles in orde.'), (err) => { console.error(err); process.exit(1); });

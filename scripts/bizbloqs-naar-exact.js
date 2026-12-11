@@ -3,7 +3,11 @@
 //
 //   node scripts/bizbloqs-naar-exact.js export.csv [uitvoermap] [--variant=laatste|geen] [--magazijn=Karperweg]
 //        [--overslaan=codes.txt] [--sets=sets.txt] [--setlocatie=SET] [--per-telling=1000] [--schrijfwijze=codes.txt]
+//        [--standaardlocatie=1] [--bestaat=1,N,A]
 //
+// --standaardlocatie: de locatie in Exact waar de voorraad nu op staat en die de telling leegmaakt
+//   (demo: 1; echte administratie: N, gebleken op 11 december 2026).
+// --bestaat: locatiecodes die al in Exact bestaan en dus niet in het locatiebestand komen.
 // --overslaan: artikelcodes (één per regel) die niet mee gaan, bijvoorbeeld omdat Exact ze niet kent.
 // --schrijfwijze: per regel "code in BizBloqs<TAB>code in Exact", voor artikelen die alleen in hoofdletters
 //   of spaties verschillen. De importbestanden krijgen de schrijfwijze van Exact.
@@ -40,18 +44,19 @@ const DEFAULT_LOCATION = '1'; // de standaardlocatie die Exact zelf aanmaakt
 // ("deel 01", "deel 02", ...). Alle regels van één artikel blijven in hetzelfde deel, zodat elk deel
 // op zichzelf klopt: wat van locatie 1 af gaat, komt er in dat deel op de echte locaties bij.
 // Exact-support raadde bij grote verplaatsingen aan om per 1.000 te werken en meteen te verwerken.
-function countRows(stock, warehouse, description, perCount = 0) {
-  // Wat op een echte locatie wordt geteld, moet van de standaardlocatie af. Artikelen die in
-  // BizBloqs zelf op locatie 1 liggen houden daar hun aantal.
+function countRows(stock, warehouse, description, perCount = 0, standard = DEFAULT_LOCATION) {
+  // Wat op een echte locatie wordt geteld, moet van de standaardlocatie af: daar staat in Exact de
+  // voorraad zolang er geen locaties zijn. "standard" is de code van die locatie in Exact (in de demo 1,
+  // in de echte administratie N). Ligt een artikel in BizBloqs zelf op die code, dan houdt het daar zijn aantal.
   const perItem = new Map();
   for (const s of stock) {
     if (!perItem.has(s.item)) perItem.set(s.item, { lines: [], onDefault: 0 });
-    if (s.code === DEFAULT_LOCATION) perItem.get(s.item).onDefault = s.quantity;
+    if (s.code === standard) perItem.get(s.item).onDefault = s.quantity;
     else perItem.get(s.item).lines.push([s.item, s.code, s.quantity]);
   }
   const chunks = [[]];
   for (const [item, x] of perItem) {
-    const lines = [...x.lines, [item, DEFAULT_LOCATION, x.onDefault]];
+    const lines = [...x.lines, [item, standard, x.onDefault]];
     // perCount telt de kopregel van de telling mee: Exact leest per bestand hooguit 1.000 regels in.
     if (perCount > 0 && chunks.at(-1).length && chunks.at(-1).length + lines.length > perCount - 1) chunks.push([]);
     chunks.at(-1).push(...lines);
@@ -217,6 +222,9 @@ function main() {
   const codeList = (file) => (file ? fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : []);
   const skip = new Set(codeList(opt('overslaan')));
   const sets = codeList(opt('sets'));
+  const standard = opt('standaardlocatie') || DEFAULT_LOCATION;
+  // Exact maakt geen verschil tussen hoofd- en kleine letters in een locatiecode.
+  const existing = new Set([standard, ...(opt('bestaat') || DEFAULT_LOCATION).split(',')].map((c) => c.trim().toUpperCase()).filter(Boolean));
   const setLocation = opt('setlocatie') || 'SET';
 
   const all = parseCsv(fs.readFileSync(input, 'utf8'));
@@ -256,11 +264,12 @@ function main() {
     }
   };
   // Locatie 1 bestaat al als standaardlocatie in Exact en hoeft niet mee.
-  writeSplit('1-opslaglocaties', ['Code', 'Omschrijving', 'Pickvolgnummer'], result.locations.filter((l) => l.code !== DEFAULT_LOCATION).map((l) => [l.code, l.description, l.pickSequence]));
+  writeSplit('1-opslaglocaties', ['Code', 'Omschrijving', 'Pickvolgnummer'], result.locations.filter((l) => !existing.has(l.code.toUpperCase())).map((l) => [l.code, l.description, l.pickSequence]));
   const withStock = new Set(result.stock.map((s) => s.item));
   const setRows = sets.filter((c) => !withStock.has(c)).map((c) => [c, setLocation]);
-  writeSplit('2-artikelen-per-locatie', ['Artikel', 'Opslaglocatie'], [...result.stock.filter((s) => s.code !== DEFAULT_LOCATION).map((s) => [s.item, s.code]), ...setRows]);
-  const counts = countRows(result.stock, warehouse, `Locaties uit BizBloqs ${new Date().toISOString().slice(0, 10)}`, perCount);
+  writeSplit('2-artikelen-per-locatie', ['Artikel', 'Opslaglocatie'], [...result.stock.filter((s) => s.code !== standard).map((s) => [s.item, s.code]), ...setRows]);
+  const counts = countRows(result.stock, warehouse, `Locaties uit BizBloqs ${new Date().toISOString().slice(0, 10)}`, perCount, standard);
+  const skippedExisting = result.locations.filter((l) => existing.has(l.code.toUpperCase())).map((l) => l.code);
   // Gesplitst: één bestand per telling. De importwizard van Exact leest per bestand hooguit 1.000 regels
   // en laat de rest zonder duidelijke melding vallen (gebleken in de demo op 9 december 2026): een tweede
   // telling in hetzelfde bestand komt dan niet binnen.
@@ -276,6 +285,7 @@ function main() {
   } else write('3-voorraadtelling.csv', toCsv(null, counts));
   const extra = [
     skip.size ? `\nBewust overgeslagen artikelen (${skip.size}), samen ${skippedRows.length} regels: deze voorraad staat na het inlezen NIET in Exact\n${[...skip].map((c) => `  ${c}`).join('\n')}\n` : '',
+    `\nStandaardlocatie in Exact: ${standard} (de telling zet deze op nul voor elk artikel uit BizBloqs)\nBestaande locaties, niet in het locatiebestand: ${skippedExisting.join(', ') || 'geen'}\n`,
     spelling.size ? `\nSchrijfwijze van Exact overgenomen (${respelled.size} van ${spelling.size} in de lijst)\n${[...spelling].map(([b, e]) => `  ${b} -> ${e}${respelled.has(b) ? '' : '  (niet in de export)'}`).join('\n')}\n` : '',
     notFound.length ? `\nOvergeslagen maar niet in de export gevonden (${notFound.length})\n${notFound.map((c) => `  ${c}`).join('\n')}\n` : '',
     perCount > 0 ? `\nBestanden, in deze volgorde inlezen\n${parts.map((f) => `  ${f}`).join('\n')}\n` : '',

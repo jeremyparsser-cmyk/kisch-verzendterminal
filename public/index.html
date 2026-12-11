@@ -123,7 +123,7 @@ select,input.f{width:100%;height:44px;border:1px solid var(--line);border-radius
 .addrpick .btns,.addrform .btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
 .mini{min-height:44px;border-radius:999px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:15px;padding:0 18px}
 .mini.yes{background:var(--yellow);border-color:transparent;font-weight:700}
-.linkbtn{border:0;background:none;padding:0;margin-top:8px;color:var(--blue);font-weight:600;font-size:14px;text-decoration:underline}
+.adrlink{border:0;background:none;padding:0;margin-top:8px;color:var(--blue);font-weight:600;font-size:14px;text-decoration:underline}
 .addrform{margin-top:16px;border:1px solid var(--line);border-radius:12px;padding:16px}
 .addrform .grid3{margin-top:12px}
 .addrform label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted);font-weight:600}
@@ -181,6 +181,7 @@ tr.grp td span{font-weight:400;color:var(--muted)}
   <div class="status">
     <span id="exactDot"><span class="dot"></span>Exact</span>
     <span>Vandaag verzonden: <b id="today">0</b></span>
+    <a class="linkbtn" id="looseLink" href="/los-label.html" hidden>Los label</a>
     <a class="linkbtn" id="historyLink" href="/verzonden.html" hidden>Verzonden</a>
     <a class="linkbtn" id="settingsLink" href="/instellingen.html" hidden>Instellingen</a>
     <button class="linkbtn" id="logout" hidden>Afmelden</button>
@@ -251,6 +252,7 @@ async function boot() {
   $('#logout').hidden = !(st.loginNeeded && st.station);
   $('#settingsLink').hidden = !st.station;
   $('#historyLink').hidden = !st.station;
+  $('#looseLink').hidden = !st.station;
   $('#exactDot').innerHTML = `<span class="dot ${st.exactConnected ? '' : 'off'}"></span>Exact ${st.exactConnected ? '' : 'niet gekoppeld'}`;
   if (st.loginNeeded && !st.station) return viewLogin();
   S.profile = st.defaultProfile;
@@ -507,7 +509,7 @@ function orderHtml(d) {
         : S.booked ? `<div class="banner" style="margin-top:16px"><b>Let op:</b> ${esc(S.booked.text)} In Exact staat nog geen trackingnummer.</div>` : ''}
       <div class="two">
         <div><div class="sub">Afleveradres${S.addr ? ' <span class="tag" style="margin-left:4px">alleen voor deze zending</span>' : ''}</div><div style="margin-top:4px;line-height:1.45">${d.addressMissing && !S.addr ? '<span class="muted">In Exact staat geen afleveradres bij deze order.</span>' : adrLines(r)}</div>
-          ${d.trackingNumber ? '' : `<button type="button" class="linkbtn" id="addrOther">${S.addr ? 'Wijzigen' : d.addressMissing ? 'Afleveradres invullen' : 'Ander afleveradres'}</button>${S.addr && !d.addressMissing ? ' <span class="muted">·</span> <button type="button" class="linkbtn" id="addrReset">Terug naar het adres uit Exact</button>' : ''}`}</div>
+          ${d.trackingNumber ? '' : `<button type="button" class="adrlink" id="addrOther">${S.addr ? 'Wijzigen' : d.addressMissing ? 'Afleveradres invullen' : 'Ander afleveradres'}</button>${S.addr && !d.addressMissing ? ' <span class="muted">·</span> <button type="button" class="adrlink" id="addrReset">Terug naar het adres uit Exact</button>' : ''}`}</div>
         <div><div class="sub">Opmerking</div><div style="margin-top:4px;line-height:1.45;white-space:pre-line">${esc(d.remarks || d.orderRemarks) || '<span class="muted">Geen</span>'}</div></div>
       </div>
       ${d.trackingNumber ? '' : addressExtraHtml(d)}

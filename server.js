@@ -610,6 +610,104 @@ app.post('/api/reprint', requireStation, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// ---------- los label ----------
+// Een zending zonder levering in Exact: monsters, kerstpakketten, een nazending. De inpakker vult het
+// adres zelf in. Er wordt niets naar Exact geschreven, er komt geen pakbon en er gaat geen mail uit.
+// De zending staat wel in het verzendlog (kind "los"), met waarvoor hij was.
+const looseBusy = new Set();
+const looseKey = (r, count, profile) => [r.name, r.zipCode, r.houseNo, count, profile].map((x) => String(x || '').toLowerCase().replace(/[\s.,]/g, '')).join('|');
+
+// Een geplakt adres in velden zetten. Zelfde herkenning als bij het adres in de opmerking van een order.
+app.post('/api/parse-address', requireStation, (req, res) => {
+  res.json({ address: parseRemarkAddress(String((req.body || {}).text || '').slice(0, 1000)) });
+});
+
+app.post('/api/loose-label', requireStation, wrap(async (req, res) => {
+  const t0 = Date.now();
+  const steps = [];
+  const step = (text) => steps.push({ text, ms: Date.now() - t0 });
+  const b = req.body || {};
+
+  const note = String(b.note || '').trim().slice(0, 40);
+  if (!note) return res.status(400).json({ error: 'Vul in waarvoor dit label is, bijvoorbeeld "Monsters".', field: 'note' });
+
+  const profile = cfg.profiles.find((p) => p.code === b.profile && p.carrier);
+  if (!profile) return res.status(400).json({ error: 'Kies een vervoerder.', field: 'profile' });
+
+  const receiver = {};
+  for (const k of ['name', 'contact', 'street', 'houseNo', 'zipCode', 'city', 'country', 'phone']) {
+    receiver[k] = typeof (b.receiver || {})[k] === 'string' ? b.receiver[k].trim().slice(0, 80) : '';
+  }
+  receiver.country = (receiver.country || 'NL').toUpperCase().slice(0, 2);
+  receiver.zipCode = formatZip(receiver.zipCode, receiver.country);
+  const labels = { name: 'de naam', street: 'de straat', houseNo: 'het huisnummer', zipCode: 'de postcode', city: 'de plaats' };
+  const missing = Object.keys(labels).find((k) => !receiver[k]);
+  if (missing) return res.status(400).json({ error: `Vul ${labels[missing]} in.`, field: missing });
+  if (profile.countries && !profile.countries.includes(receiver.country)) {
+    return res.status(400).json({ error: `${profile.group} ${profile.label} kan niet naar ${receiver.country}. Kies een andere dienst.`, field: 'profile' });
+  }
+
+  const packages = (Array.isArray(b.packages) ? b.packages : []).map((p) => {
+    const type = cfg.packageTypes.find((t) => t.code === p.type) || cfg.packageTypes[0];
+    const size = type.custom ? packageDefaults.customSize(p) : {};
+    return { ...type, ...(size || {}), badSize: type.custom && !size, weight: Number(String(p.weight).replace(',', '.')) };
+  });
+  if (!packages.length || packages.length > 30) return res.status(400).json({ error: 'Geef minimaal één doos op.' });
+  if (packages.some((p) => p.badSize)) return res.status(400).json({ error: 'Vul bij een buitenmaatse pallet de lengte, breedte en hoogte in (in cm).', field: 'size' });
+  if (packages.some((p) => !(p.weight > 0) || p.weight > 1000)) return res.status(400).json({ error: 'Vul bij elke doos een gewicht in.', field: 'weight' });
+  if (!cfg.mock && !(cfg.sender.houseNo && cfg.sender.zipCode)) {
+    return res.status(500).json({ error: 'Het afzenderadres is nog niet ingesteld (SENDER_HOUSENO en SENDER_ZIP).' });
+  }
+
+  // Twee keer klikken of een trage verbinding mag geen tweede label kosten.
+  const key = looseKey(receiver, packages.length, profile.code);
+  const today = store.todayLog().filter((e) => e.kind === 'los');
+  const twin = today.find((e) => e.ok && inScope(e) && e.looseKey === key && Date.now() - new Date(e.at).getTime() < 3 * 60000);
+  if (twin && !b.force) {
+    return res.status(409).json({ error: `Voor dit adres is zojuist al een label gemaakt (${twin.tracking || twin.reference}).`, duplicate: true });
+  }
+  if (looseBusy.has(key)) return res.status(409).json({ error: 'Dit label wordt op dit moment al gemaakt. Wacht even.' });
+  looseBusy.add(key);
+  try {
+    const totalWeight = Number(packages.reduce((sum, p) => sum + p.weight, 0).toFixed(2));
+    // nShift wil een unieke referentie: de dag en een volgnummer, mislukte pogingen tellen mee.
+    // Het pakstation zit erin, zodat twee pakstations nooit tegelijk hetzelfde nummer nemen.
+    const mine = today.filter((e) => e.station === req.station.name).length;
+    const reference = `LOS${require('./lib/dates').today().slice(2).replace(/-/g, '')}-${req.station.id}-${mine + 1}`;
+    const base = { station: req.station.name, kind: 'los', note, customer: receiver.name, looseKey: key, receiver, reference, profile: profile.code };
+    const shipment = buildShipment({ reference, profile, receiver, packages, instruction: '' });
+
+    let booked;
+    try {
+      booked = await nshift.book(req.station, shipment, { print: false });
+    } catch (err) {
+      const detail = err.detail ? (typeof err.detail === 'string' ? err.detail : JSON.stringify(err.detail)).slice(0, 4000) : '';
+      log({ ok: false, ...base, error: err.message, detail });
+      return res.status(422).json({ error: err.message, source: 'nshift', reference });
+    }
+    step('Zending geboekt bij nShift');
+    let labelWarning = '';
+    if (cfg.nshift.print) {
+      try {
+        await nshift.reprint(req.station, reference);
+        step(`${packages.length} ${packages.length === 1 ? 'label' : 'labels'} naar de labelprinter gestuurd`);
+      } catch (err) {
+        labelWarning = `Het label is niet geprint (${err.message}). De zending is wel geboekt: klik op Herdruk label, maak geen nieuw label.`;
+        console.error(`Label ${reference} niet geprint: ${err.message}`);
+      }
+    }
+    const tracking = booked.trackingNumbers.join(', ');
+    if (!tracking) store.writeJson(`antwoord-${reference}.json`, booked.raw);
+    log({ ok: true, ...base, group: reference, tracking, trackingUrl: booked.trackingUrl || '', packages: packages.length, weight: totalWeight });
+    res.json({
+      ok: true, steps, reference, tracking, trackingUrl: booked.trackingUrl || '', labelWarning, noTrackingInResponse: !tracking,
+      name: receiver.name, carrier: profile.group, service: profile.label, packages: packages.length, weight: totalWeight, shippedToday: shippedToday(),
+    });
+  } finally {
+    looseBusy.delete(key);
+  }
+}));
+
 app.get('/api/log', requireStation, (req, res) => res.json(store.todayLog().reverse()));
 
 // Zoeken in het hele verzendlog: op levernummer, ordernummer, referentie, trackingnummer of klantnaam.
@@ -622,12 +720,14 @@ app.get('/api/history', requireStation, (req, res) => {
   };
   const rows = store
     .readLog()
-    .filter((e) => !q || [e.deliveryNumber, e.salesOrderNumber, e.reference, e.tracking, e.customer].some((v) => String(v ?? '').toLowerCase().includes(q)))
+    .filter((e) => !q || [e.deliveryNumber, e.salesOrderNumber, e.reference, e.tracking, e.customer, e.note].some((v) => String(v ?? '').toLowerCase().includes(q)))
     .reverse();
   res.json({
     total: rows.length,
     rows: rows.slice(0, 100).map((e) => ({
       at: e.at, ok: Boolean(e.ok), station: e.station || '', deliveryNumber: e.deliveryNumber, salesOrderNumber: e.salesOrderNumber || null,
+      // Los label: geen levering in Exact, dus ook geen pakbon.
+      loose: e.kind === 'los', note: e.note || '',
       reference: e.reference || '', service: label(e.profile), pickup: Boolean(noCarrier(e.tracking)), tracking: e.tracking || '',
       trackingUrl: /^https:\/\//.test(e.trackingUrl || '') ? e.trackingUrl : '',
       packages: e.packages || null, weight: e.weight || null, customer: e.customer || '', error: e.ok ? '' : e.error || '',

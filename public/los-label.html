@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Los label · Verzendterminal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@500;600&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F6F4F3; --card:#FFFFFF; --ink:#120624; --muted:#5E5A66; --line:#DEDBE5; --soft:#ECEAF1; --field:#FBFAFC;
+  --blue:#4F56A6; --green:#17663F; --green-soft:#E8F3EC; --red:#B42318; --red-soft:#FDF3F2; --amber:#8A4B00; --amber-soft:#FFF4E5;
+  --sans:'Montserrat',system-ui,-apple-system,'Segoe UI',sans-serif; --mono:var(--sans); --display:'Jost','Futura','Century Gothic',var(--sans);
+  --purple:#261442; --yellow:#FCDA63; --lilac:#C9C8E6;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 var(--sans);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;min-height:100vh}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid #9EA3D9;outline-offset:2px}
+.muted{color:var(--muted)}
+header{background:var(--purple);color:#fff;display:flex;align-items:center;gap:24px;padding:12px 24px}
+header b{font:500 17px var(--display);flex:1;border-left:1px solid #4A3A66;padding-left:16px}
+header a{color:var(--lilac);min-height:44px;display:inline-flex;align-items:center}
+main{max-width:1080px;margin:0 auto;padding:24px;display:flex;flex-direction:column;gap:20px}
+h1{font:600 26px var(--display);color:var(--purple);margin:0}
+h2{font:600 17px var(--sans);margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 22px}
+label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted);font-weight:600}
+input.f,select.f,textarea.f{width:100%;min-height:44px;border:1px solid var(--line);border-radius:8px;padding:0 12px;background:var(--field);font-size:15px;font-weight:400;color:var(--ink)}
+textarea.f{padding:10px 12px;min-height:104px;resize:vertical;line-height:1.4}
+input.bad,select.bad{border-color:var(--red);background:var(--red-soft)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.g4{display:grid;grid-template-columns:5fr 3fr 3fr 5fr;gap:12px;margin-top:12px}
+.g3{display:grid;grid-template-columns:90px 2fr 2fr;gap:12px;margin-top:12px}
+@media (max-width:720px){.g2,.g4,.g3{grid-template-columns:1fr 1fr}}
+.cols{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;align-items:start}
+@media (max-width:900px){.cols{grid-template-columns:1fr}}
+.left{display:flex;flex-direction:column;gap:20px}
+.paste{display:flex;gap:12px;align-items:flex-start}
+.paste textarea{flex:1}
+.mini{min-height:44px;border-radius:999px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:15px;padding:0 18px;white-space:nowrap}
+.primary{min-height:58px;border-radius:999px;border:0;background:var(--yellow);color:var(--ink);font-weight:700;font-size:16px;width:100%;margin-top:18px}
+.primary:hover{background:#F9CE3D}
+.primary:disabled{background:#F4E9B8;color:#6B6480;cursor:progress}
+.colli{display:flex;align-items:center;justify-content:space-between;margin-top:16px}
+.step{width:44px;height:44px;border-radius:8px;border:1px solid var(--line);background:#fff;font-size:20px}
+.box{display:grid;grid-template-columns:64px 1fr 110px;gap:10px;align-items:end;margin-top:12px}
+.box b{padding-bottom:12px}
+.size{grid-column:2 / 4;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.msg{min-height:22px;font-weight:600;color:var(--red);margin-top:12px}
+.banner{border-radius:12px;padding:14px 18px;background:var(--amber-soft);color:#5C3300}
+.done{border-radius:12px;padding:18px 22px;background:var(--green-soft);color:#0E3F27}
+.done h2{color:var(--green);margin-bottom:6px}
+.done .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.warn{margin-top:10px;background:var(--amber-soft);color:#5C3300;border-radius:8px;padding:10px 14px}
+</style>
+</head>
+<body>
+<header><img src="/kisch-logo-wit.svg" alt="Kisch" height="26" style="display:block;height:26px;width:auto"><b>Verzendterminal</b><a href="/verzonden.html">Verzonden</a><a href="/">Terug naar het pakstation</a></header>
+<main>
+  <div>
+    <h1>Los label</h1>
+    <div class="muted" style="margin-top:6px">Voor een zending zonder order in Exact, zoals monsters of kerstpakketten. Er komt geen pakbon en de ontvanger krijgt geen mail. Het label staat daarna bij Verzonden.</div>
+  </div>
+  <div id="top"></div>
+  <div class="cols" id="form" hidden>
+    <div class="left">
+      <div class="card">
+        <h2>Adres plakken <span class="muted" style="font-weight:400">· hoeft niet</span></h2>
+        <div class="paste">
+          <textarea class="f" id="paste" placeholder="Plak hier een adres, bijvoorbeeld uit een mail:&#10;Naam&#10;Straat 12&#10;1234 AB Plaats"></textarea>
+          <button type="button" class="mini" id="fill">Invullen</button>
+        </div>
+        <div class="muted" id="pasteMsg" style="font-size:14px;margin-top:8px"></div>
+      </div>
+      <div class="card">
+        <h2>Ontvanger</h2>
+        <div class="g2">
+          <label>Naam<input class="f" id="name" maxlength="80" autocomplete="off"></label>
+          <label>T.a.v. <input class="f" id="contact" maxlength="80" autocomplete="off"></label>
+        </div>
+        <div class="g4">
+          <label>Straat<input class="f" id="street" maxlength="80" autocomplete="off"></label>
+          <label>Huisnummer<input class="f" id="houseNo" maxlength="20" autocomplete="off"></label>
+          <label>Postcode<input class="f" id="zipCode" maxlength="12" autocomplete="off"></label>
+          <label>Plaats<input class="f" id="city" maxlength="80" autocomplete="off"></label>
+        </div>
+        <div class="g3">
+          <label>Land<input class="f" id="country" maxlength="2" value="NL" autocomplete="off"></label>
+          <label>Telefoon <input class="f" id="phone" maxlength="30" autocomplete="off" placeholder="Hoeft niet"></label>
+          <span></span>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Verzending</h2>
+      <label>Waarvoor is dit label?<input class="f" id="note" maxlength="40" list="notes" autocomplete="off" placeholder="Bijvoorbeeld: Monsters"></label>
+      <datalist id="notes"><option value="Monsters"><option value="Kerstpakket"><option value="Nazending"><option value="Retour naar leverancier"></datalist>
+      <label style="margin-top:12px">Vervoerder en dienst<select class="f" id="profile"></select></label>
+      <div class="colli"><b>Colli</b><span style="display:flex;align-items:center;gap:14px"><button type="button" class="step" id="less" aria-label="Eén doos minder">−</button><b id="count" style="font-size:18px">1</b><button type="button" class="step" id="more" aria-label="Eén doos meer">+</button></span></div>
+      <div id="boxes"></div>
+      <div class="msg" id="msg" role="alert"></div>
+      <button type="button" class="primary" id="go">Label maken</button>
+    </div>
+  </div>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const FIELDS = ['name', 'contact', 'street', 'houseNo', 'zipCode', 'city', 'country', 'phone'];
+let st = null;            // /api/state
+let boxes = [];           // { type, weight, auto, length, width, height }
+let manual = false;       // de inpakker heeft zelf een dienst gekozen
+let busy = false;
+
+const typeOf = (code) => st.packageTypes.find((t) => t.code === code) || {};
+const defWeight = (code) => { const w = typeOf(code).defaultWeight; return w ? String(w).replace('.', ',') : ''; };
+const newBox = (type) => ({ type, weight: defWeight(type), auto: true });
+const say = (text) => { $('#msg').textContent = text || ''; };
+
+async function api(path, body) {
+  const res = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { const err = new Error(data.error || 'Er ging iets mis.'); err.status = res.status; err.data = data; throw err; }
+  return data;
+}
+
+// Zelfde huisregel als bij een levering: één doos met PostNL, anders Parts Express.
+function suggest() {
+  if (manual) return;
+  const rule = st.carrierRule;
+  const special = boxes.map((b) => typeOf(b.type).kind).find((k) => k && k !== 'doos');
+  const country = ($('#country').value || 'NL').trim().toUpperCase();
+  const code = boxes.length === 1 && !special ? (rule.singleAbroad && rule.singleAbroad[country]) || rule.single : rule.other;
+  if ([...$('#profile').options].some((o) => o.value === code)) $('#profile').value = code;
+}
+
+function renderBoxes() {
+  $('#count').textContent = boxes.length;
+  $('#boxes').innerHTML = boxes.map((b, i) => `
+    <div class="box">
+      <b>Doos ${i + 1}</b>
+      <label>Verpakking<select class="f" data-type="${i}">${st.packageTypes.map((t) => `<option value="${esc(t.code)}" ${t.code === b.type ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select></label>
+      <label>Gewicht (kg)<input class="f" data-weight="${i}" inputmode="decimal" autocomplete="off" value="${esc(b.weight)}"></label>
+      ${typeOf(b.type).custom ? `<div class="size">${[['length', 'Lengte (cm)'], ['width', 'Breedte (cm)'], ['height', 'Hoogte (cm)']].map(([k, l]) => `<label>${l}<input class="f" data-size="${i}" data-dim="${k}" inputmode="numeric" autocomplete="off" value="${esc(b[k] || '')}"></label>`).join('')}</div>` : ''}
+    </div>`).join('');
+  document.querySelectorAll('[data-type]').forEach((el) => (el.onchange = () => { const b = boxes[el.dataset.type]; b.type = el.value; if (b.auto || !b.weight) { b.weight = defWeight(el.value); b.auto = true; } suggest(); renderBoxes(); }));
+  document.querySelectorAll('[data-weight]').forEach((el) => (el.oninput = () => { boxes[el.dataset.weight].weight = el.value; boxes[el.dataset.weight].auto = false; el.classList.remove('bad'); say(''); }));
+  document.querySelectorAll('[data-size]').forEach((el) => (el.oninput = () => { boxes[el.dataset.size][el.dataset.dim] = el.value; el.classList.remove('bad'); }));
+}
+
+function readForm() {
+  const receiver = Object.fromEntries(FIELDS.map((k) => [k, $('#' + k).value.trim()]));
+  return { note: $('#note').value.trim(), profile: $('#profile').value, receiver, packages: boxes };
+}
+
+async function make(force) {
+  if (busy) return;
+  document.querySelectorAll('.bad').forEach((el) => el.classList.remove('bad'));
+  const body = readForm();
+  const need = [['name', 'de naam'], ['street', 'de straat'], ['houseNo', 'het huisnummer'], ['zipCode', 'de postcode'], ['city', 'de plaats']].find(([k]) => !body.receiver[k]);
+  if (need) { say(`Vul ${need[1]} in.`); $('#' + need[0]).classList.add('bad'); $('#' + need[0]).focus(); return; }
+  if (!body.note) { say('Vul in waarvoor dit label is, bijvoorbeeld "Monsters".'); $('#note').classList.add('bad'); $('#note').focus(); return; }
+  const bad = boxes.findIndex((b) => !(parseFloat(String(b.weight).replace(',', '.')) > 0));
+  if (bad >= 0) { say(`Vul het gewicht van doos ${bad + 1} in.`); const el = document.querySelector(`[data-weight="${bad}"]`); el.classList.add('bad'); el.focus(); return; }
+  busy = true; $('#go').disabled = true; $('#go').textContent = 'Bezig…'; say('');
+  try {
+    const r = await api('/api/loose-label', { ...body, force: force || undefined });
+    done(r);
+  } catch (err) {
+    if (err.status === 401) { location.href = '/'; return; }
+    if (err.data && err.data.duplicate) {
+      $('#top').innerHTML = `<div class="banner"><b>${esc(err.message)}</b> Wil je er toch nog een maken? <button type="button" class="mini" id="again" style="margin-left:10px">Ja, nog een label</button></div>`;
+      $('#again').onclick = () => { $('#top').innerHTML = ''; make(true); };
+    } else {
+      say(err.message);
+      if (err.data && err.data.field && $('#' + err.data.field)) { $('#' + err.data.field).classList.add('bad'); $('#' + err.data.field).focus(); }
+    }
+  }
+  busy = false; $('#go').disabled = false; $('#go').textContent = 'Label maken';
+}
+
+function done(r) {
+  $('#top').innerHTML = `
+    <div class="done">
+      <h2>Label gemaakt voor ${esc(r.name)}</h2>
+      <div>${esc(r.carrier)} ${esc(r.service)} · ${r.packages} colli · ${String(r.weight).replace('.', ',')} kg · track &amp; trace <b>${r.trackingUrl && /^https:\/\//.test(r.trackingUrl) ? `<a href="${esc(r.trackingUrl)}" target="_blank" rel="noopener">${esc(r.tracking)}</a>` : esc(r.tracking || r.reference)}</b></div>
+      ${r.labelWarning ? `<div class="warn">${esc(r.labelWarning)}</div>` : ''}
+      <div class="row"><button type="button" class="mini" id="reprint">Herdruk label</button><span class="muted" id="reMsg" style="align-self:center"></span></div>
+    </div>`;
+  $('#reprint').onclick = async () => {
+    $('#reprint').disabled = true;
+    try { await api('/api/reprint', { reference: r.reference }); $('#reMsg').textContent = 'Label opnieuw naar de labelprinter gestuurd.'; }
+    catch (err) { $('#reMsg').textContent = `Niet herdrukt: ${err.message}`; }
+    $('#reprint').disabled = false;
+  };
+  // Klaar voor het volgende label: het adres leeg, waarvoor en de verpakking blijven staan.
+  for (const k of FIELDS) $('#' + k).value = k === 'country' ? 'NL' : '';
+  $('#paste').value = ''; $('#pasteMsg').textContent = '';
+  window.scrollTo({ top: 0 });
+  $('#paste').focus();
+}
+
+async function fill() {
+  const text = $('#paste').value.trim();
+  if (!text) { $('#paste').focus(); return; }
+  try {
+    const { address } = await api('/api/parse-address', { text });
+    if (!address) { $('#pasteMsg').textContent = 'Geen Nederlands adres herkend. Vul de velden met de hand in.'; $('#name').focus(); return; }
+    for (const k of FIELDS) if (address[k]) $('#' + k).value = address[k];
+    $('#pasteMsg').textContent = 'Ingevuld. Controleer het adres voordat je het label maakt.';
+    suggest();
+    (address.name ? $('#note') : $('#name')).focus();
+  } catch (err) { $('#pasteMsg').textContent = err.message; }
+}
+
+async function boot() {
+  st = await api('/api/state');
+  if (!st.station) { $('#top').innerHTML = '<div class="banner">Meld je eerst aan op een pakstation. <a href="/">Naar het aanmeldscherm</a></div>'; return; }
+  const groups = [...new Set(st.profiles.filter((p) => p.carrier).map((p) => p.group))];
+  $('#profile').innerHTML = groups.map((g) => `<optgroup label="${esc(g)}">${st.profiles.filter((p) => p.carrier && p.group === g).map((p) => `<option value="${esc(p.code)}">${esc(g)} · ${esc(p.label)}</option>`).join('')}</optgroup>`).join('');
+  boxes = [newBox('M')];
+  renderBoxes(); suggest();
+  $('#profile').onchange = () => { manual = true; };
+  $('#country').oninput = suggest;
+  $('#less').onclick = () => { if (boxes.length > 1) { boxes.pop(); suggest(); renderBoxes(); } };
+  $('#more').onclick = () => { if (boxes.length < 30) { boxes.push(newBox(boxes.at(-1).type)); suggest(); renderBoxes(); } };
+  $('#fill').onclick = fill;
+  $('#go').onclick = () => make(false);
+  for (const k of [...FIELDS, 'note']) $('#' + k).addEventListener('input', () => { $('#' + k).classList.remove('bad'); say(''); });
+  if (st.mock) $('#top').innerHTML = '<div class="banner"><b>Testmodus.</b> Er gaat niets naar nShift.</div>';
+  $('#form').hidden = false;
+  $('#paste').focus();
+}
+boot().catch((err) => { $('#top').innerHTML = `<div class="banner"><b>De terminal kan niet starten.</b> ${esc(err.message)}</div>`; });
+</script>
+</body>
+</html>

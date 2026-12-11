@@ -53,7 +53,7 @@ tr.fail td{background:var(--red-soft)}
   <h1>Verzonden</h1>
   <form class="search" id="form">
     <label for="q">Zoek</label>
-    <input id="q" autocomplete="off" placeholder="Levernummer, ordernummer, trackingnummer of klantnaam…">
+    <input id="q" autocomplete="off" placeholder="Levernummer, ordernummer, trackingnummer, klantnaam of naam op een los label…">
     <span class="muted" id="count" style="font-size:14px"></span>
   </form>
   <div id="msg" role="status"></div>
@@ -86,13 +86,13 @@ async function load() {
     <thead><tr><th>Wanneer</th><th>Levering</th><th>Order</th><th>Klant</th><th>Verzending</th><th>Track &amp; trace</th><th>Pakstation</th><th></th></tr></thead>
     <tbody>${rows.map((r, i) => `<tr class="${r.ok ? '' : 'fail'}">
       <td style="white-space:nowrap">${esc(dt(r.at))}</td>
-      <td class="mono">${esc(r.deliveryNumber)}${r.current ? '' : '<span class="tag" title="Geboekt in een andere administratie of nShift-omgeving dan nu">proef</span>'}</td>
-      <td class="mono">${esc(r.salesOrderNumber || '')}</td>
+      <td class="mono">${r.loose ? 'Los label' : esc(r.deliveryNumber)}${r.current ? '' : '<span class="tag" title="Geboekt in een andere administratie of nShift-omgeving dan nu">proef</span>'}</td>
+      <td class="mono">${r.loose ? esc(r.note) : esc(r.salesOrderNumber || '')}</td>
       <td>${esc(r.customer)}</td>
       <td>${r.ok ? `${esc(r.service)}${r.packages ? `<div class="muted" style="font-size:14px">${r.packages} colli${r.weight ? ` · ${kg(r.weight)}` : ''}</div>` : ''}` : `<b class="err">Niet geboekt</b><div class="err">${esc(r.error)}</div>`}</td>
       <td class="mono">${r.pickup ? esc(r.tracking === 'AFGEHAALD' ? 'Afgehaald' : 'Eigen bezorging') : r.trackingUrl ? `<a href="${esc(r.trackingUrl)}" target="_blank" rel="noopener">${esc(r.tracking)}</a>` : esc(r.tracking || (r.ok ? r.reference : ''))}</td>
       <td style="white-space:nowrap">${esc(r.station)}</td>
-      <td><div class="acts">${r.ok && r.current ? `${r.pickup ? '' : `<button type="button" data-label="${i}">Herdruk label</button>`}<button type="button" data-pakbon="${i}">Herdruk pakbon</button>` : ''}</div></td>
+      <td><div class="acts">${r.ok && r.current ? `${r.pickup ? '' : `<button type="button" data-label="${i}">Herdruk label</button>`}${r.loose ? '' : `<button type="button" data-pakbon="${i}">Herdruk pakbon</button>`}` : ''}</div></td>
     </tr>`).join('')}</tbody></table></div>`;
 }
 
@@ -109,8 +109,9 @@ $('#list').addEventListener('click', async (e) => {
     try {
       const res = await fetch('/api/reprint', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reference: r.reference }) });
       const j = await res.json().catch(() => ({}));
-      if (res.ok) say(`Label van levering ${r.deliveryNumber} opnieuw naar de labelprinter gestuurd.`);
-      else say(`Label van levering ${r.deliveryNumber} is niet herdrukt: ${j.error || 'er ging iets mis.'}`, true);
+      const what = r.loose ? `het losse label voor ${r.customer}` : `levering ${r.deliveryNumber}`;
+      if (res.ok) say(`Label van ${what} opnieuw naar de labelprinter gestuurd.`);
+      else say(`Label van ${what} is niet herdrukt: ${j.error || 'er ging iets mis.'}`, true);
     } catch { say('De terminal is niet bereikbaar. Probeer het opnieuw.', true); }
     b.disabled = false;
   }

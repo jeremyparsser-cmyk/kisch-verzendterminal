@@ -205,3 +205,15 @@ Straat 12
 - Leveringen van de verzameldebiteur gaan alleen samen in één zending als het adres in de opmerking gelijk is.
 - De track & trace-mail gaat naar "Besteld door" als dat een andere relatie is dan "Leveren aan"
   (eerst de contactpersoon van de order, dan de relatie). Anders naar "Leveren aan", zoals voorheen.
+
+## Los label
+
+Voor een zending zonder order in Exact (monsters, kerstpakketten, een nazending): de link "Los label"
+in de kopbalk. De inpakker vult het adres in, of plakt het en klikt op "Invullen", kiest de dienst en de
+colli en geeft op waarvoor het label is. De terminal boekt bij nShift en print het label.
+
+- Er wordt niets naar Exact geschreven, er komt geen pakbon en er gaat geen mail naar de ontvanger.
+- Het label staat bij Verzonden als "Los label", met waarvoor het was; herdrukken kan daar.
+- Referentie bij nShift: `LOS<jjmmdd>-<pakstation>-<volgnummer>`.
+- Wie binnen drie minuten voor hetzelfde adres nog een label maakt, krijgt eerst een vraag. Zo kost
+  twee keer klikken geen tweede label.

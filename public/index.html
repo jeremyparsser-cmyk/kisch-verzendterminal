@@ -130,19 +130,21 @@ select,input.f{width:100%;height:44px;border:1px solid var(--line);border-radius
 @media (max-width:720px){.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .grid3 label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted);font-weight:600}
 
-.listhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 16px;padding:16px 22px;border-bottom:1px solid var(--line)}
+.listhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px;padding:10px 22px;border-bottom:1px solid var(--line)}
 .listhead .h2 span{font-weight:400;color:var(--muted)}
 .small{min-height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:13px}
 .small:hover{border-color:var(--blue)}
 table.list{min-width:860px}
-table.list th{position:sticky;top:0;background:var(--card)}
+table.list th{position:sticky;top:0;background:var(--card);padding-top:6px;padding-bottom:6px}
+table.list td{padding-top:6px;padding-bottom:6px}
+table.list td .code{font-size:13px;margin-left:4px}
 table.list tbody tr.item{cursor:pointer}
 table.list tbody tr.item:hover td,table.list tbody tr.item:focus-visible td{background:var(--blue-soft)}
 table.list tbody tr.item:focus-visible{outline:3px solid #9EA3D9;outline-offset:-3px}
 table.list tbody tr.new td{background:#FFF9E0}
 table.list td.num{font:600 15px var(--sans);color:var(--purple);white-space:nowrap}
 table.list td.sec{color:var(--muted);white-space:nowrap}
-table.list tr.group td{background:var(--field);font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding-top:10px;padding-bottom:10px;border-top:1px solid var(--line)}
+table.list tr.group td{background:var(--field);font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding-top:5px;padding-bottom:5px;border-top:1px solid var(--line)}
 table.list td.chk,table.list th.chk{width:44px;padding-right:0;text-align:center}
 table.list td.chk input{width:20px;height:20px;accent-color:var(--purple);cursor:pointer}
 table.list td.chk input:disabled{opacity:.25;cursor:not-allowed}
@@ -154,10 +156,10 @@ table.list tbody tr.picked td{background:#F1EFFA}
 .selbar .clear{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff;font-weight:600;font-size:13px}
 .tag.same{background:#ECEBF7;color:var(--blue)}
 .tag.hand{background:var(--ink,#120624);color:#fff}
-.pickup{background:#fff;border:2px solid #120624;border-radius:12px;padding:14px 18px;margin-bottom:16px}
-.pickup .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.pickup .chip{background:#F6F4F3;border-radius:8px;padding:6px 10px;font-size:15px}
-.pickup .chip i{font-style:normal;color:var(--muted);margin-left:8px;font-size:13px}
+.pickup{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 18px;margin-top:16px;font-size:14px}
+.pickup .chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.pickup .chip{min-height:0;background:#F6F4F3;border:0;border-radius:6px;padding:3px 8px;font:400 13px var(--sans);line-height:1.35}
+.pickup .chip i{font-style:normal;color:var(--muted);margin-left:6px;font-size:12px}
 tr.grp td{background:var(--field);font-weight:600;font-size:13px}
 tr.grp td span{font-weight:400;color:var(--muted)}
 .joinbox{border-radius:12px;padding:14px 16px;background:#F1EFFA;font-size:14px;line-height:1.45}
@@ -325,9 +327,9 @@ function listHtml() {
       <td class="chk"><input type="checkbox" data-sel="${esc(o.deliveryNumber)}" ${S.sel.has(String(o.deliveryNumber)) ? 'checked' : ''} ${selCustomer !== null && o.customerCode !== selCustomer ? 'disabled title="Andere klant: kan niet in dezelfde zending"' : ''} aria-label="Levering ${esc(o.deliveryNumber)} aanvinken om samen te verzenden"></td>
       <td class="num">${esc((o.salesOrderNumbers || []).join(', ') || '—')}</td>
       <td class="sec">${esc(o.deliveryNumber)}</td>
-      <td><b>${esc(o.customerName)}</b>${o.handover ? `<span class="tag hand">${esc(o.handover)}</span>` : ''}${o.partial ? '<span class="tag">Deellevering</span>' : ''}${perCustomer[o.customerCode] > 1 ? `<span class="tag same">${perCustomer[o.customerCode]} leveringen klaar</span>` : ''}<div class="muted" style="font-size:13px">${esc(o.customerCode)}</div></td>
+      <td><b>${esc(o.customerName)}</b> <span class="muted code">${esc(o.customerCode)}</span>${o.handover ? `<span class="tag hand">${esc(o.handover)}</span>` : ''}${o.partial ? '<span class="tag">Deellevering</span>' : ''}${perCustomer[o.customerCode] > 1 ? `<span class="tag same">${perCustomer[o.customerCode]} leveringen klaar</span>` : ''}</td>
       <td>${esc(o.description) || '<span class="muted">—</span>'}</td>
-      <td class="r" style="white-space:nowrap">${o.lineCount == null ? '' : `${o.lineCount} ${o.lineCount === 1 ? 'regel' : 'regels'}<div class="muted" style="font-size:13px">${qty(o.units)} stuks</div>`}</td>
+      <td class="r" style="white-space:nowrap">${o.lineCount == null ? '' : `${o.lineCount} ${o.lineCount === 1 ? 'regel' : 'regels'} <span class="muted">· ${qty(o.units)} st.</span>`}</td>
       <td style="white-space:nowrap"><b>${esc(when(o.created))}</b></td>
       <td>${esc(o.pickedBy)}</td>
     </tr>`;
@@ -360,12 +362,12 @@ function listHtml() {
 function pickupHtml() {
   const rows = S.pickup || [];
   if (!rows.length) return '';
-  return `<div class="pickup"><b>Niet inpakken voor verzending</b><span class="muted"> · deze orders worden afgehaald, zelf bezorgd of gaan mee met montage, en zijn nog niet (helemaal) gepickt</span><div class="chips">${rows.map((o) => `<span class="chip"><b>${esc(o.orderNumber)}</b> ${esc(o.customerName)}<i>${esc(o.handover)}${o.partlyDelivered ? ', deels geleverd' : ''}</i></span>`).join('')}</div></div>`;
+  return `<div class="pickup"><b>Niet inpakken voor verzending · ${rows.length}</b><span class="muted"> · afhalen, zelf bezorgen of mee met montage; nog niet (helemaal) gepickt</span><div class="chips">${rows.map((o) => `<span class="chip"><b>${esc(o.orderNumber)}</b> ${esc(o.customerName)}<i>${esc(o.handover)}${o.partlyDelivered ? ', deels geleverd' : ''}</i></span>`).join('')}</div></div>`;
 }
 
 function renderList() {
   const el = $('#list'); if (!el) return;
-  el.innerHTML = pickupHtml() + listHtml();
+  el.innerHTML = listHtml() + pickupHtml();
   el.querySelectorAll('tr.item').forEach((r) => {
     r.onclick = () => find(r.dataset.open, 'delivery');
     r.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); find(r.dataset.open, 'delivery'); } };

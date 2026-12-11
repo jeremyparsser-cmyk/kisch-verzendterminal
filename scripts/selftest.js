@@ -282,4 +282,17 @@ assert.strictEqual(cfg.handover(''), '');
   assert.ok(sameAddress({ zipCode: '1234 ab', houseNo: '12 A' }, { zipCode: '1234AB', houseNo: '12a' }));
   assert.ok(!sameAddress({ zipCode: '1234 AB', houseNo: '12' }, { zipCode: '1234 AB', houseNo: '14' }));
 }
+// Parts Express: eigen verpakkingssoorten, anders weigert nShift met TS222121.
+{
+  const { buildShipment } = require('../lib/nshift');
+  const pex = cfg.profiles.find((p) => p.code === 'PEX0');
+  const pna = cfg.profiles.find((p) => p.code === 'PNA3');
+  const rc = { name: 'Test', street: 'Straat', houseNo: '1', zipCode: '1234 AB', city: 'Plaats', country: 'NL' };
+  const pk = (codes) => codes.map((c) => ({ ...cfg.packageTypes.find((t) => t.code === c), weight: 2 }));
+  const types = (profile, codes) => buildShipment({ reference: 'T1', profile, receiver: rc, packages: pk(codes) }).packages.map((p) => p.packageType);
+  assert.deepStrictEqual(types(pex, ['S', 'M', 'L', 'PAL', 'HPAL', 'XPAL', 'B2', 'B4', 'B6']),
+    ['COLLI', 'COLLI', 'COLLI', 'EUROPALLET', 'HALVEPALLET', 'XLPALLET', 'LENGTE T/M 2M', 'LENGTE T/M 4M', 'LENGTE T/M 6M']);
+  assert.deepStrictEqual(types(pna, ['M', 'PAL']), ['BOX', 'PALLET'], 'PostNL blijft BOX en PALLET');
+  assert.ok(cfg.packageTypes.every((t) => t.pex), 'elke verpakking heeft een soort voor Parts Express');
+}
 Promise.resolve(module.exports).then(() => console.log('Alles in orde.'), (err) => { console.error(err); process.exit(1); });

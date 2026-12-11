@@ -2,9 +2,11 @@
 // Zet de Stock List-export uit BizBloqs om naar importbestanden voor Exact Online.
 //
 //   node scripts/bizbloqs-naar-exact.js export.csv [uitvoermap] [--variant=laatste|geen] [--magazijn=Karperweg]
-//        [--overslaan=codes.txt] [--sets=sets.txt] [--setlocatie=SET] [--per-telling=1000]
+//        [--overslaan=codes.txt] [--sets=sets.txt] [--setlocatie=SET] [--per-telling=1000] [--schrijfwijze=codes.txt]
 //
 // --overslaan: artikelcodes (één per regel) die niet mee gaan, bijvoorbeeld omdat Exact ze niet kent.
+// --schrijfwijze: per regel "code in BizBloqs<TAB>code in Exact", voor artikelen die alleen in hoofdletters
+//   of spaties verschillen. De importbestanden krijgen de schrijfwijze van Exact.
 // --sets: codes van samengestelde artikelen; die krijgen de vaste locatie uit --setlocatie.
 //
 // Exact staat voor een opslaglocatie maximaal 10 tekens toe; de codes in het magazijn
@@ -223,6 +225,17 @@ function main() {
   // Locaties komen uit de hele export, ook als er alleen overgeslagen artikelen op liggen: de plek bestaat.
   const result = convert(all, variantArg);
   result.stock = result.stock.filter((s) => !skip.has(s.item));
+  // Schrijfwijze van Exact overnemen. Geen trim binnen de code: dubbele spaties horen erbij.
+  const spellFile = opt('schrijfwijze');
+  const spelling = new Map(
+    (spellFile ? fs.readFileSync(spellFile, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/) : [])
+      .map((l) => l.split('\t'))
+      .filter((p) => p.length === 2 && p[0] && p[1])
+  );
+  const respelled = new Set();
+  for (const s of result.stock) {
+    if (spelling.has(s.item)) { respelled.add(s.item); s.item = spelling.get(s.item); }
+  }
   const notFound = [...skip].filter((c) => !skippedRows.some((r) => (r[itemCol] || '').trim() === c));
   // Sets hebben zelf geen voorraad, maar wel een opslaglocatie nodig: zonder krijgt een gepickte set geen levering.
   if (sets.length) result.locations.push({ code: setLocation, description: 'Sets (samengestelde artikelen)', pickSequence: (result.locations.length + 1) * 10, items: sets.length });
@@ -263,6 +276,7 @@ function main() {
   } else write('3-voorraadtelling.csv', toCsv(null, counts));
   const extra = [
     skip.size ? `\nBewust overgeslagen artikelen (${skip.size}), samen ${skippedRows.length} regels: deze voorraad staat na het inlezen NIET in Exact\n${[...skip].map((c) => `  ${c}`).join('\n')}\n` : '',
+    spelling.size ? `\nSchrijfwijze van Exact overgenomen (${respelled.size} van ${spelling.size} in de lijst)\n${[...spelling].map(([b, e]) => `  ${b} -> ${e}${respelled.has(b) ? '' : '  (niet in de export)'}`).join('\n')}\n` : '',
     notFound.length ? `\nOvergeslagen maar niet in de export gevonden (${notFound.length})\n${notFound.map((c) => `  ${c}`).join('\n')}\n` : '',
     perCount > 0 ? `\nBestanden, in deze volgorde inlezen\n${parts.map((f) => `  ${f}`).join('\n')}\n` : '',
     `\nVoorraadtelling: ${counts.filter((r) => r[2] === '').length} telling(en), ${counts.filter((r) => r[2] !== '').length} regels\n${countFiles.map((f) => `  ${f}`).join('\n')}${countFiles.length ? '\n' : ''}`,

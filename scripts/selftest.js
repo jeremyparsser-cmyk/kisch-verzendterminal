@@ -247,6 +247,9 @@ assert.strictEqual(cfg.handover('GEHAALD'), 'Afhalen');
 assert.strictEqual(cfg.handover('afhaal'), 'Afhalen');
 assert.strictEqual(cfg.handover('BEZORG'), 'Bezorgen');
 assert.strictEqual(cfg.handover('GLS'), '');
+assert.strictEqual(cfg.handover('MONTAGE'), 'Montage');
+assert.strictEqual(cfg.handover('Gehaald'), 'Afhalen');
+assert.strictEqual(cfg.handover('DAP'), '', 'DAP is gewoon verzenden');
 assert.strictEqual(cfg.handover(''), '');
 // Verpakkingen: halve en buitenmaatse pallet
 {

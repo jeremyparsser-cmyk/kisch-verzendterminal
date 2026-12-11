@@ -90,7 +90,7 @@ async function load() {
       <td class="mono">${r.loose ? esc(r.note) : esc(r.salesOrderNumber || '')}</td>
       <td>${esc(r.customer)}</td>
       <td>${r.ok ? `${esc(r.service)}${r.packages ? `<div class="muted" style="font-size:14px">${r.packages} colli${r.weight ? ` · ${kg(r.weight)}` : ''}</div>` : ''}` : `<b class="err">Niet geboekt</b><div class="err">${esc(r.error)}</div>`}</td>
-      <td class="mono">${r.pickup ? esc(r.tracking === 'AFGEHAALD' ? 'Afgehaald' : 'Eigen bezorging') : r.trackingUrl ? `<a href="${esc(r.trackingUrl)}" target="_blank" rel="noopener">${esc(r.tracking)}</a>` : esc(r.tracking || (r.ok ? r.reference : ''))}</td>
+      <td class="mono">${r.pickup ? esc(r.tracking === 'AFGEHAALD' ? 'Afgehaald' : r.tracking === 'MONTAGE' ? 'Mee met montage' : 'Eigen bezorging') : r.trackingUrl ? `<a href="${esc(r.trackingUrl)}" target="_blank" rel="noopener">${esc(r.tracking)}</a>` : esc(r.tracking || (r.ok ? r.reference : ''))}</td>
       <td style="white-space:nowrap">${esc(r.station)}</td>
       <td><div class="acts">${r.ok && r.current ? `${r.pickup ? '' : `<button type="button" data-label="${i}">Herdruk label</button>`}${r.loose ? '' : `<button type="button" data-pakbon="${i}">Herdruk pakbon</button>`}` : ''}</div></td>
     </tr>`).join('')}</tbody></table></div>`;

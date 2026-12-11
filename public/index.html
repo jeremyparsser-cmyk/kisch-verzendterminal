@@ -360,7 +360,7 @@ function listHtml() {
 function pickupHtml() {
   const rows = S.pickup || [];
   if (!rows.length) return '';
-  return `<div class="pickup"><b>Niet inpakken voor verzending</b><span class="muted"> · deze orders worden afgehaald of zelf bezorgd en zijn nog niet (helemaal) gepickt</span><div class="chips">${rows.map((o) => `<span class="chip"><b>${esc(o.orderNumber)}</b> ${esc(o.customerName)}<i>${esc(o.handover)}${o.partlyDelivered ? ', deels geleverd' : ''}</i></span>`).join('')}</div></div>`;
+  return `<div class="pickup"><b>Niet inpakken voor verzending</b><span class="muted"> · deze orders worden afgehaald, zelf bezorgd of gaan mee met montage, en zijn nog niet (helemaal) gepickt</span><div class="chips">${rows.map((o) => `<span class="chip"><b>${esc(o.orderNumber)}</b> ${esc(o.customerName)}<i>${esc(o.handover)}${o.partlyDelivered ? ', deels geleverd' : ''}</i></span>`).join('')}</div></div>`;
 }
 
 function renderList() {

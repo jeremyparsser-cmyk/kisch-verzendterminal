@@ -295,6 +295,18 @@ assert.strictEqual(cfg.handover(''), '');
   assert.deepStrictEqual(types(pna, ['M', 'PAL']), ['BOX', 'PALLET'], 'PostNL blijft BOX en PALLET');
   assert.ok(cfg.packageTypes.every((t) => t.pex), 'elke verpakking heeft een soort voor Parts Express');
 }
+// Regeltekst: de aangepaste omschrijving van de orderregel gaat voor op die van het artikel.
+{
+  const { lineText } = require('../lib/exact');
+  assert.strictEqual(lineText('Referentie:', 'Project 1: Comm. v.Deventer'), 'Referentie: Project 1: Comm. v.Deventer');
+  assert.strictEqual(lineText('Referentie:', 'Referentie:'), 'Referentie:');
+  assert.strictEqual(lineText('Referentie:', 'Referentie: keuken'), 'Referentie: keuken');
+  assert.strictEqual(lineText('Greep 128 mm', 'Greep 128 mm'), 'Greep 128 mm');
+  assert.strictEqual(lineText('Greep 128 mm', 'Greep 128 mm, mat zwart gespoten'), 'Greep 128 mm, mat zwart gespoten');
+  assert.strictEqual(lineText('Greep 128 mm', ''), 'Greep 128 mm');
+  assert.strictEqual(lineText('Greep 128 mm', null), 'Greep 128 mm');
+  assert.strictEqual(lineText('', 'Alleen een regeltekst'), 'Alleen een regeltekst');
+}
 // Limieten van Exact: wachten bij een volle minuut, duidelijke melding bij een volle dag, en het
 // overzicht dat Exact zo weinig mogelijk bevraagt. Exact zelf is hier nagebootst.
 const exactLimits = (async () => {

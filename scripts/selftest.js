@@ -388,4 +388,41 @@ const exactLimits = (async () => {
     global.fetch = realFetch; Date.now = realNow; console.warn = realWarn; delete global.left;
   }
 })();
+// Volgpagina voor kantoor (/tt)
+{
+  const track = require('../lib/track');
+  const profiles = [{ code: 'PNA3', group: 'PostNL', carrier: 'PNA' }, { code: 'PEX0', group: 'Parts Express', carrier: 'PEX' }, { code: 'AFHALEN', group: 'Afhalen', carrier: null, mark: 'AFGEHAALD', done: 'afgehaald' }];
+  const sc = { division: '1', env: 'productie' };
+  const base = { ok: true, division: '1', env: 'productie' };
+  const log = [
+    { ...base, at: '2026-12-14T09:00:00Z', salesOrderNumber: 100, deliveryNumber: 1, group: 'GL1', profile: 'PNA3', tracking: '3SAAA1', trackingUrl: 'http://postnl.nl/tracktrace/?L=NL&B=3SAAA1&P=1234AB&D=NL&T=C', packages: 1 },
+    { ...base, at: '2026-12-14T10:00:00Z', salesOrderNumber: 200, deliveryNumber: 2, group: 'GL2', profile: 'PNA3', tracking: '3SBBB1, 3SBBB2', trackingUrl: 'http://postnl.nl/tracktrace/?L=NL&B=3SBBB1&P=1234AB&D=NL&T=C', packages: 2 },
+    { ...base, at: '2026-12-14T11:00:00Z', salesOrderNumber: 300, deliveryNumber: 3, group: 'GL3', profile: 'PEX0', tracking: 'EXP1, EXP2', trackingUrl: 'https://tnt.partsexpress.nl/#/orderdetail/EXP1/1234AB', packages: 3 },
+    { ...base, at: '2026-12-14T12:00:00Z', salesOrderNumber: 400, deliveryNumber: 4, group: 'Z4-1', profile: 'AFHALEN', tracking: 'AFGEHAALD' },
+    { ...base, at: '2026-12-14T12:30:00Z', salesOrderNumber: 500, deliveryNumber: 5, group: 'GL5', profile: 'PNA3', tracking: '3SCCC1', trackingUrl: 'https://kwaad.example/x?B=3SCCC1', packages: 1 },
+    { ...base, at: '2026-12-14T13:00:00Z', salesOrderNumber: 100, deliveryNumber: 6, group: 'GL1', profile: 'PNA3', tracking: '3SAAA1', trackingUrl: '', packages: 0, added: true },
+    { ...base, ok: false, at: '2026-12-14T13:30:00Z', salesOrderNumber: 600, deliveryNumber: 7, reference: 'GL7', profile: 'PEX0', error: 'x' },
+    { ...base, division: '999', at: '2026-12-09T13:30:00Z', salesOrderNumber: 100, deliveryNumber: 8, group: 'GL8', profile: 'PNA3', tracking: '3SDEV', trackingUrl: 'https://postnl.nl/x/3SDEV', packages: 1 },
+  ];
+  const one = track.shipments(log, 100, profiles, sc);
+  assert.strictEqual(one.length, 1, 'bijgevoegde levering en andere administratie tellen niet als extra zending');
+  assert.deepStrictEqual(one[0].deliveries, [1, 6]);
+  assert.strictEqual(track.direct(one), 'https://postnl.nl/tracktrace/?L=NL&B=3SAAA1&P=1234AB&D=NL&T=C', 'een zending, een nummer: direct door, altijd https');
+  const two = track.shipments(log, '200', profiles, sc);
+  assert.strictEqual(track.direct(two), '', 'meer colli: eerst het lijstje');
+  assert.deepStrictEqual(two[0].links.map((l) => l.url), ['https://postnl.nl/tracktrace/?L=NL&B=3SBBB1&P=1234AB&D=NL&T=C', 'https://postnl.nl/tracktrace/?L=NL&B=3SBBB2&P=1234AB&D=NL&T=C']);
+  assert.deepStrictEqual(track.shipments(log, 300, profiles, sc)[0].links.map((l) => l.url), ['https://tnt.partsexpress.nl/#/orderdetail/EXP1/1234AB', 'https://tnt.partsexpress.nl/#/orderdetail/EXP2/1234AB']);
+  const pickup = track.shipments(log, 400, profiles, sc);
+  assert.strictEqual(pickup[0].handover, 'afgehaald');
+  assert.strictEqual(track.direct(pickup), '');
+  assert.strictEqual(track.direct(track.shipments(log, 500, profiles, sc)), '', 'nooit doorsturen naar een ander adres dan de vervoerder');
+  assert.strictEqual(track.shipments(log, 600, profiles, sc).length, 0, 'mislukte boeking is geen zending');
+  const html = track.page('200', two);
+  assert.ok(html.includes('Volgen (2 van 2)') && html.includes('3SBBB2') && !html.includes('undefined'));
+  assert.ok(track.page('999', []).includes('nog geen zending'));
+  let t = 0; const allowed = track.limiter(3, 1000, () => t);
+  assert.deepStrictEqual([allowed('a'), allowed('a'), allowed('a'), allowed('a'), allowed('b')], [true, true, true, false, true]);
+  t = 2000; assert.strictEqual(allowed('a'), true, 'na een minuut weer open');
+}
+
 Promise.all([module.exports, exactLimits]).then(() => console.log('Alles in orde.'), (err) => { console.error(err); process.exit(1); });

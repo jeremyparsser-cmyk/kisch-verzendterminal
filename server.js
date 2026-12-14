@@ -950,6 +950,22 @@ app.get('/pakbon/:number', requireStation, wrap(async (req, res) => {
   res.type('html').send(pakbon.render(withShippedAddress(merge(details), number), cfg.sender));
 }));
 
+// ---------- volgpagina voor kantoor (knop "Track & trace" op de verkooporder in Exact) ----------
+// Open zonder aanmelden: kantoor heeft geen pakstationcode. Daarom geen klantgegevens op de pagina,
+// alleen doorsturen naar de vervoerders zelf, en een rem per adres.
+const track = require('./lib/track');
+const trackAllowed = track.limiter();
+app.get('/tt', (req, res) => {
+  res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' });
+  if (!trackAllowed(req.ip)) return res.status(429).type('html').send(track.page('', [], { message: 'Te veel aanvragen achter elkaar. Probeer het over een minuut opnieuw.' }));
+  const order = String(req.query.order || '').trim();
+  if (!/^\d{1,9}$/.test(order)) return res.status(400).type('html').send(track.page('', [], { message: 'Open deze pagina met de knop Track & trace op een verkooporder in Exact.' }));
+  const list = track.shipments(store.readLog(), order, cfg.profiles, scope);
+  const url = track.direct(list);
+  if (url) return res.redirect(302, url);
+  res.type('html').send(track.page(order, list));
+});
+
 // Voor pagina's die je in de adresbalk opent: wie niet is aangemeld gaat naar het aanmeldscherm.
 function requireStationPage(req, res, next) {
   if (!currentStation(req)) return res.redirect('/');

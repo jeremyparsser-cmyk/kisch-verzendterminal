@@ -17,3 +17,10 @@ Let op: het veld heet `{SalesOrderNumber}` (component `SalesOrderHeader`), niet 
 Installeren in een administratie: Stamgegevens > Flex > Ontwikkelaar: Extensions onderhouden >
 JKZBV_Verzenden > administratie toevoegen bij "Voor administraties" > versie openen > Installeren.
 Dat laatste moet vanuit de administratie zelf.
+
+# Knop "Track & trace" in Exact Online (Flex)
+
+`Extension.JKZBV_TrackTrace_v1_0_0.xml` zet een knop **Track & trace** op de verkooporder. De knop
+opent `/tt?order=<verkoopordernummer>` op de terminal (zie `lib/track.js`): bij één zending met één
+nummer sta je direct op de pagina van PostNL of Parts Express, anders komt er een kort lijstje.
+De pagina werkt zonder aanmelden, zodat kantoor geen pakstationcode nodig heeft.

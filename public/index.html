@@ -762,6 +762,7 @@ function viewError(err) {
   const d = S.delivery;
   const rc = { ...(d.receiver || {}), ...(err.data?.receiver || {}) };
   const addr = Boolean(err.data?.addressProblem);
+  const hint = err.data?.hint || '';
   app.innerHTML = `
     <div class="result">
       <div class="card hero err">
@@ -770,6 +771,7 @@ function viewError(err) {
           <h1>Levering ${esc(d.deliveryNumber)} is niet geboekt. Er is niets geprint.</h1>
           <div class="muted" style="margin-top:6px;font-size:17px">${esc(d.customerName)} · ${esc(profile().group)}</div>
           <div class="errbox"><b>${addr ? 'Het afleveradres wordt niet geaccepteerd' : 'De boeking is geweigerd'}</b>${esc(err.message)}</div>
+          ${hint ? `<div class="banner" style="margin-top:12px"><b>Wat nu:</b> ${esc(hint)}</div>` : ''}
         </div>
       </div>
       <form class="card pad" id="fix" style="display:flex;flex-direction:column;gap:14px">

@@ -111,6 +111,20 @@ app.get('/api/state', (req, res) => {
   });
 });
 
+// Wat er op de zending stond, voor het logboek: "2x Pallet (150 + 100 kg)". Zo is achteraf te zien
+// welke verpakking of combinatie een vervoerder weigerde.
+function contents(packages) {
+  const by = new Map();
+  for (const p of packages) by.set(p.label, [...(by.get(p.label) || []), p.weight]);
+  return [...by].map(([label, w]) => `${w.length}x ${label} (${w.join(' + ')} kg)`).join(', ');
+}
+// TS222121: nShift vindt bij deze vervoerder geen regel voor deze verpakking of combinatie. Het adres
+// aanpassen helpt dan niet; de inpakker moet weten dat het aan de colli ligt.
+function bookingHint(message, profile) {
+  if (!/TS222121|No rules found/i.test(message || '')) return '';
+  return `Dit ligt niet aan het adres. ${profile.group} heeft bij nShift geen regel voor deze verpakking of deze combinatie van colli. Ga terug, kies een andere verpakking of boek elke pallet als losse zending, en geef door aan Jeremy wat je had gekozen.`;
+}
+
 // Standaardgewicht per verpakking (instellingenscherm).
 app.get('/api/package-defaults', requireStation, (req, res) => {
   const w = packageDefaults.weights();
@@ -500,10 +514,11 @@ async function ship(req, res, numbers) {
     } catch (err) {
       // Het volledige antwoord van nShift bewaren: daar staat de echte oorzaak in.
       const detail = err.detail ? (typeof err.detail === 'string' ? err.detail : JSON.stringify(err.detail)).slice(0, 4000) : '';
-      log({ ok: false, ...base(details[0]), reference: ref, profile: profile.code, error: err.message, detail });
+      log({ ok: false, ...base(details[0]), reference: ref, profile: profile.code, contents: contents(part.packages), error: err.message, detail });
       if (!done.length) {
         return res.status(422).json({
           error: err.message,
+          hint: bookingHint(err.message, profile),
           source: 'nshift',
           detail,
           addressProblem: /adres|address|postcode|zip|postal|city|plaats|street|straat/i.test(err.message),
@@ -581,7 +596,7 @@ async function ship(req, res, numbers) {
       ok: true, ...base(d), reference, group: reference, profile: profile.code, tracking, trackingUrl: booked.trackingUrl || '',
       // Twee zendingen voor één levering: beide referenties bewaren, voor het herdrukken van de labels.
       references: references.length > 1 ? references : undefined, partWarning: i === 0 && partWarning ? partWarning : undefined,
-      packages: i === 0 ? sent.length : 0, weight: i === 0 ? sentWeight : 0, exactWarning: i === 0 ? exactWarning : '',
+      packages: i === 0 ? sent.length : 0, weight: i === 0 ? sentWeight : 0, contents: i === 0 ? contents(sent) : undefined, exactWarning: i === 0 ? exactWarning : '',
       mail: i === 0 && mailResult ? { ok: mailResult.ok, to: mailResult.to || '', test: Boolean(mailResult.test), error: mailResult.error || mailResult.skipped || '' } : undefined,
     })
   );
@@ -722,8 +737,8 @@ app.post('/api/loose-label', requireStation, wrap(async (req, res) => {
       booked = await nshift.book(req.station, shipment, { print: false });
     } catch (err) {
       const detail = err.detail ? (typeof err.detail === 'string' ? err.detail : JSON.stringify(err.detail)).slice(0, 4000) : '';
-      log({ ok: false, ...base, error: err.message, detail });
-      return res.status(422).json({ error: err.message, source: 'nshift', reference });
+      log({ ok: false, ...base, contents: contents(packages), error: err.message, detail });
+      return res.status(422).json({ error: [err.message, bookingHint(err.message, profile)].filter(Boolean).join(' '), source: 'nshift', reference });
     }
     step('Zending geboekt bij nShift');
     let labelWarning = '';
@@ -738,7 +753,7 @@ app.post('/api/loose-label', requireStation, wrap(async (req, res) => {
     }
     const tracking = booked.trackingNumbers.join(', ');
     if (!tracking) store.writeJson(`antwoord-${reference}.json`, booked.raw);
-    log({ ok: true, ...base, group: reference, tracking, trackingUrl: booked.trackingUrl || '', packages: packages.length, weight: totalWeight });
+    log({ ok: true, ...base, group: reference, tracking, trackingUrl: booked.trackingUrl || '', packages: packages.length, weight: totalWeight, contents: contents(packages) });
     res.json({
       ok: true, steps, reference, tracking, trackingUrl: booked.trackingUrl || '', labelWarning, noTrackingInResponse: !tracking,
       name: receiver.name, carrier: profile.group, service: profile.label, packages: packages.length, weight: totalWeight, shippedToday: shippedToday(),

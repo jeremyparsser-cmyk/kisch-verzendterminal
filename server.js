@@ -7,7 +7,7 @@ const mock = require('./lib/mock');
 
 const exact = cfg.mock ? mock.exact : require('./lib/exact');
 const nshift = cfg.mock ? mock.nshift : require('./lib/nshift');
-const { buildShipment } = require('./lib/nshift');
+const { buildShipment, splitForCarrier } = require('./lib/nshift');
 const { formatZip, parseRemarkAddress, sameAddress } = require('./lib/address');
 const accounts = require('./lib/accounts');
 const packageDefaults = require('./lib/packages');
@@ -99,7 +99,8 @@ app.get('/api/state', (req, res) => {
     loginNeeded,
     station: st ? { id: st.id, name: st.name } : null,
     stations: cfg.stations.map((s) => ({ id: s.id, name: s.name })),
-    profiles: cfg.profiles.map(({ code, group, label, countries, carrier }) => ({ code, group, label, countries, carrier: Boolean(carrier) })),
+    // splitLengths: deze vervoerder neemt lengtes niet samen met colli mee; de terminal boekt dan twee zendingen.
+    profiles: cfg.profiles.map(({ code, group, label, countries, carrier }) => ({ code, group, label, countries, carrier: Boolean(carrier), splitLengths: carrier === 'PEX' })),
     defaultProfile: cfg.defaultProfile,
     packageTypes: cfg.packageTypes.map(({ code, label, kind, custom }) => ({ code, label, kind, custom: Boolean(custom), defaultWeight: packageWeights[code] })),
     carrierRule: cfg.carrierRule,
@@ -484,45 +485,64 @@ async function ship(req, res, numbers) {
     return res.status(500).json({ error: 'Het afzenderadres is nog niet ingesteld (SENDER_HOUSENO en SENDER_ZIP).' });
   }
 
-  const totalWeight = Number(packages.reduce((sum, p) => sum + p.weight, 0).toFixed(2));
-
   // nShift wil een unieke referentie; bij een nieuwe poging komt er een volgnummer achter.
   const earlier = store.attempts(delivery.deliveryNumber);
   const reference = `GL${delivery.deliveryNumber}${earlier ? `-${earlier + 1}` : ''}`;
-  const shipment = buildShipment({ reference, profile, receiver, packages, instruction: (b.instruction || '').slice(0, 250) });
-
-  let booked;
-  try {
-    booked = await nshift.book(req.station, shipment, { print: false });
-  } catch (err) {
-    // Het volledige antwoord van nShift bewaren: daar staat de echte oorzaak in.
-    const detail = err.detail ? (typeof err.detail === 'string' ? err.detail : JSON.stringify(err.detail)).slice(0, 4000) : '';
-    log({ ok: false, ...base(details[0]), reference, profile: profile.code, error: err.message, detail });
-    return res.status(422).json({
-      error: err.message,
-      source: 'nshift',
-      detail,
-      addressProblem: /adres|address|postcode|zip|postal|city|plaats|street|straat/i.test(err.message),
-      receiver,
-      reference,
-    });
+  // Meestal één zending. Parts Express met lengtes én colli of pallets: twee (zie splitForCarrier).
+  const parts = splitForCarrier(profile, packages);
+  const done = []; // geboekte delen: { reference, part, booked }
+  let partWarning = '';
+  for (const part of parts) {
+    const ref = reference + part.suffix;
+    const shipment = buildShipment({ reference: ref, profile, receiver, packages: part.packages, instruction: (b.instruction || '').slice(0, 250) });
+    try {
+      done.push({ reference: ref, part, booked: await nshift.book(req.station, shipment, { print: false }) });
+    } catch (err) {
+      // Het volledige antwoord van nShift bewaren: daar staat de echte oorzaak in.
+      const detail = err.detail ? (typeof err.detail === 'string' ? err.detail : JSON.stringify(err.detail)).slice(0, 4000) : '';
+      log({ ok: false, ...base(details[0]), reference: ref, profile: profile.code, error: err.message, detail });
+      if (!done.length) {
+        return res.status(422).json({
+          error: err.message,
+          source: 'nshift',
+          detail,
+          addressProblem: /adres|address|postcode|zip|postal|city|plaats|street|straat/i.test(err.message),
+          receiver,
+          reference: ref,
+        });
+      }
+      // Het eerste deel staat al bij de vervoerder. Dat mag niet nog eens geboekt worden: de levering
+      // wordt gewoon afgemeld met wat er wel geboekt is, en de inpakker maakt voor de rest een los label.
+      partWarning = `De ${part.what} zijn NIET geboekt (${err.message}). De ${done[0].part.what} zijn wel geboekt: boek deze levering niet opnieuw, maar maak voor de ${part.what} een los label.`;
+      console.error(`Deelzending ${ref} niet geboekt: ${err.message}`);
+      break;
+    }
   }
-  step('Zending geboekt bij nShift');
+  const split = parts.length > 1;
+  const sent = done.flatMap((x) => x.part.packages);
+  const sentWeight = Number(sent.reduce((sum, p) => sum + p.weight, 0).toFixed(2));
+  step(done.length > 1 ? `Twee zendingen geboekt bij nShift: ${done.map((x) => x.part.what).join(' en ')} apart (${profile.group})` : 'Zending geboekt bij nShift');
   // Het label gaat in een aparte stap naar de printer (NSHIFT_PRINT=1). Zo ziet een printfout er nooit
   // uit als een mislukte boeking: de zending staat dan al bij de vervoerder en mag niet nog eens geboekt.
   let labelWarning = '';
   if (cfg.nshift.print) {
-    try {
-      await nshift.reprint(req.station, reference);
-      step(`${packages.length} ${packages.length === 1 ? 'label' : 'labels'} naar de labelprinter gestuurd`);
-    } catch (err) {
-      labelWarning = `Het label is niet geprint (${err.message}). De zending is wel geboekt: klik op Herdruk label, boek niet opnieuw.`;
-      console.error(`Label ${reference} niet geprint: ${err.message}`);
+    for (const x of done) {
+      try {
+        await nshift.reprint(req.station, x.reference);
+        const n = x.part.packages.length;
+        step(`${n} ${n === 1 ? 'label' : 'labels'}${split ? ` (${x.part.what})` : ''} naar de labelprinter gestuurd`);
+      } catch (err) {
+        labelWarning = `Het label is niet geprint (${err.message}). De zending is wel geboekt: klik op Herdruk label, boek niet opnieuw.`;
+        console.error(`Label ${x.reference} niet geprint: ${err.message}`);
+      }
     }
   }
 
+  const references = done.map((x) => x.reference);
+  // Eén antwoord voor het vervolg: alle trackingnummers achter elkaar, de volglink van het eerste deel.
+  const booked = { trackingNumbers: done.flatMap((x) => x.booked.trackingNumbers), trackingUrl: (done.find((x) => x.booked.trackingUrl) || { booked: {} }).booked.trackingUrl || '' };
   const tracking = booked.trackingNumbers.join(', ');
-  if (!tracking) store.writeJson(`antwoord-${reference}.json`, booked.raw);
+  for (const x of done) if (!x.booked.trackingNumbers.length) store.writeJson(`antwoord-${x.reference}.json`, x.booked.raw);
 
   // Trackingnummer terugschrijven, bij een bundel op elke levering. Lukt dat niet, dan is de
   // zending wel geboekt: dat melden we duidelijk, zodat het nummer niet verloren gaat.
@@ -548,7 +568,7 @@ async function ship(req, res, numbers) {
   let mailResult = null;
   if (mailReady && cfg.mail.sendOnBooking && tracking) {
     mailResult = await Promise.race([
-      sendTrackingMail({ delivery, first: details[0], carrier: profile.group, packages: packages.length, trackingNumbers: booked.trackingNumbers, trackingUrl: booked.trackingUrl || '' }),
+      sendTrackingMail({ delivery, first: details[0], carrier: profile.group, packages: sent.length, trackingNumbers: booked.trackingNumbers, trackingUrl: booked.trackingUrl || '' }),
       new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: 'de maildienst reageerde niet op tijd' }), 9000)),
     ]);
     step(mailStep(mailResult));
@@ -559,17 +579,19 @@ async function ship(req, res, numbers) {
   details.forEach((d, i) =>
     log({
       ok: true, ...base(d), reference, group: reference, profile: profile.code, tracking, trackingUrl: booked.trackingUrl || '',
-      packages: i === 0 ? packages.length : 0, weight: i === 0 ? totalWeight : 0, exactWarning: i === 0 ? exactWarning : '',
+      // Twee zendingen voor één levering: beide referenties bewaren, voor het herdrukken van de labels.
+      references: references.length > 1 ? references : undefined, partWarning: i === 0 && partWarning ? partWarning : undefined,
+      packages: i === 0 ? sent.length : 0, weight: i === 0 ? sentWeight : 0, exactWarning: i === 0 ? exactWarning : '',
       mail: i === 0 && mailResult ? { ok: mailResult.ok, to: mailResult.to || '', test: Boolean(mailResult.test), error: mailResult.error || mailResult.skipped || '' } : undefined,
     })
   );
 
   res.json({
-    ok: true, steps, reference, tracking, trackingUrl: booked.trackingUrl, labelWarning,
+    ok: true, steps, reference, references, shipments: done.length, tracking, trackingUrl: booked.trackingUrl, labelWarning, partWarning,
     noTrackingInResponse: !tracking, exactWarning,
     deliveryNumber: delivery.deliveryNumber, deliveryNumbers: numbers, salesOrderNumber: delivery.salesOrderNumber,
     customer: delivery.customerName, carrier: profile.group, service: profile.label,
-    packages: packages.length, weight: totalWeight,
+    packages: sent.length, weight: sentWeight,
     shippedToday: shippedToday(),
   });
 }
@@ -615,8 +637,13 @@ app.post('/api/join', requireStation, wrap(async (req, res) => {
 }));
 
 app.post('/api/reprint', requireStation, wrap(async (req, res) => {
-  await nshift.reprint(req.station, String(req.body.reference || ''));
-  res.json({ ok: true });
+  // Hoort de referentie bij een levering die als twee zendingen is geboekt (Parts Express, lengtes
+  // apart), dan gaan de labels van beide zendingen opnieuw naar de printer.
+  const reference = String((req.body || {}).reference || '');
+  const entry = store.readLog().reverse().find((e) => e.ok && e.reference === reference && Array.isArray(e.references));
+  const references = entry ? entry.references : [reference];
+  for (const r of references) await nshift.reprint(req.station, r);
+  res.json({ ok: true, labels: references.length });
 }));
 
 // ---------- los label ----------
@@ -666,6 +693,10 @@ app.post('/api/loose-label', requireStation, wrap(async (req, res) => {
   if (packages.some((p) => !(p.weight > 0) || p.weight > 1000)) return res.status(400).json({ error: 'Vul bij elke doos een gewicht in.', field: 'weight' });
   if (!cfg.mock && !(cfg.sender.houseNo && cfg.sender.zipCode)) {
     return res.status(500).json({ error: 'Het afzenderadres is nog niet ingesteld (SENDER_HOUSENO en SENDER_ZIP).' });
+  }
+
+  if (splitForCarrier(profile, packages).length > 1) {
+    return res.status(400).json({ error: `${profile.group} neemt lengtes en colli niet in één zending mee. Maak twee losse labels: één voor de lengtes en één voor de rest.`, field: 'packages' });
   }
 
   // Twee keer klikken of een trage verbinding mag geen tweede label kosten.

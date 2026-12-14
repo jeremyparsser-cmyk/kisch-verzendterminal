@@ -402,6 +402,11 @@ function groupsFor() {
   return groups;
 }
 const profile = () => S.state.profiles.find((p) => p.code === S.profile);
+// Lengtes samen met colli of pallets bij een vervoerder die dat niet in één zending meeneemt (Parts Express).
+const splitsLengths = () => {
+  const kinds = S.boxes.map((b) => typeOf(b.type).kind);
+  return Boolean((profile() || {}).splitLengths) && kinds.includes('bundel') && kinds.some((k) => k !== 'bundel');
+};
 
 function viewMain(message = '') {
   const d = S.delivery;
@@ -539,7 +544,7 @@ function shipHtml(d) {
   return `
     <div class="card pad">
       ${(S.joinable || []).map((j) => `<div class="joinbox"><b>Vandaag is er al een zending voor deze klant.</b><br>${esc(clock(j.at))} · ${j.pickup ? esc(j.service) : `${esc(j.carrier)} ${esc(j.service)}`} · ${j.deliveryNumbers.length === 1 ? 'levering' : 'leveringen'} ${esc(j.deliveryNumbers.join(', '))}${j.tracking ? ` · <span class="mono">${esc(j.tracking)}</span>` : ''}<br><span class="muted">Past deze levering nog in dezelfde doos? Dan krijgt hij hetzelfde trackingnummer en komt er een nieuwe pakbon met alles erop. Er komt geen nieuw label.</span><br><button type="button" class="secondary" data-join="${esc(j.group)}">Bijvoegen bij deze zending</button></div>`).join('')}
-      <div><div class="h2">${(S.joinable || []).length ? 'Of als nieuwe zending' : 'Verzending'}</div>${S.reason ? `<div class="muted" style="font-size:14px;margin-top:4px">${S.manual ? 'Zelf gekozen' : `Voorstel op basis van: ${esc(S.reason)}`}</div>` : ''}</div>
+      <div><div class="h2">${(S.joinable || []).length ? 'Of als nieuwe zending' : 'Verzending'}</div>${S.reason ? `<div class="muted" style="font-size:14px;margin-top:4px">${S.manual ? 'Zelf gekozen' : `Voorstel op basis van: ${esc(S.reason)}`}</div>` : ''}${splitsLengths() ? `<div class="muted" style="font-size:14px;margin-top:4px" id="splitNote"><b>${esc(cur.group)}:</b> lengtes en colli gaan als twee zendingen. Je boekt één keer; de labels van allebei komen uit de printer.</div>` : ''}</div>
       <div>
         <div class="sub" style="margin-bottom:8px" id="lblCarrier">Vervoerder</div>
         <div class="seg" role="group" aria-labelledby="lblCarrier">${groups.map((g) => `<button type="button" data-group="${esc(g)}" aria-pressed="${g === cur.group}">${esc(g)}</button>`).join('')}</div>
@@ -724,10 +729,11 @@ function viewDone(r) {
           <h1>${r.joined ? `Levering ${esc(r.deliveryNumber)} is bijgevoegd bij de zending van ${esc(clock(r.joinedAt))}`
             : many ? `Leveringen ${esc(andList(r.deliveryNumbers))} zijn ${r.pickup ? 'afgemeld' : 'verzonden als één zending'}`
             : r.pickup ? `Levering ${esc(r.deliveryNumber)} is afgemeld` : `Levering ${esc(r.deliveryNumber)} is verzonden`}</h1>
-          <div class="muted" style="margin-top:6px;font-size:15px">${esc(r.customer)}${r.joined ? ` · nu samen: ${esc(andList(r.deliveryNumbers))} · geen nieuw label` : r.pickup ? ` · ${esc(r.doneLabel || 'afgehaald')}` : ` · ${esc(r.carrier)} ${esc(r.service)} · ${r.packages} colli · ${kg(r.weight)}`}</div>
+          <div class="muted" style="margin-top:6px;font-size:15px">${esc(r.customer)}${r.joined ? ` · nu samen: ${esc(andList(r.deliveryNumbers))} · geen nieuw label` : r.pickup ? ` · ${esc(r.doneLabel || 'afgehaald')}` : ` · ${esc(r.carrier)} ${esc(r.service)} · ${r.packages} colli · ${kg(r.weight)}${r.shipments > 1 ? ` · ${r.shipments} zendingen` : ''}`}</div>
         </div>
         ${r.tracking ? `<div style="text-align:right"><div class="sub">Track &amp; trace</div><div class="mono" style="font-size:20px;font-weight:600;margin-top:2px">${esc(r.tracking)}</div></div>` : ''}
       </div>
+      ${r.partWarning ? `<div class="banner"><b>Let op:</b> ${esc(r.partWarning)}</div>` : ''}
       ${r.labelWarning ? `<div class="banner"><b>Let op:</b> ${esc(r.labelWarning)}</div>` : ''}
       ${r.exactWarning ? `<div class="banner"><b>Let op:</b> ${esc(r.exactWarning)} Vul het nummer handmatig in bij de levering in Exact.</div>` : ''}
       ${r.noTrackingInResponse ? `<div class="banner"><b>Let op:</b> nShift gaf geen trackingnummer terug. De zending is wel geboekt onder referentie ${esc(r.reference)}.</div>` : ''}
@@ -746,7 +752,7 @@ function viewDone(r) {
   $('#next').onclick = next; $('#next').focus();
   $('#repak').onclick = () => { printPakbon(d.deliveryNumber); $('#doneMsg').textContent = 'Pakbon opnieuw naar de printer gestuurd.'; };
   if ($('#relabel')) $('#relabel').onclick = async () => {
-    try { await api('/api/reprint', { reference: r.reference }); $('#doneMsg').textContent = 'Label opnieuw naar de printer gestuurd.'; }
+    try { await api('/api/reprint', { reference: r.reference }); $('#doneMsg').textContent = r.shipments > 1 ? 'Labels van beide zendingen opnieuw naar de printer gestuurd.' : 'Label opnieuw naar de printer gestuurd.'; }
     catch (err) { $('#doneMsg').textContent = err.message; }
   };
 }

@@ -295,6 +295,19 @@ assert.strictEqual(cfg.handover(''), '');
   assert.deepStrictEqual(types(pna, ['M', 'PAL']), ['BOX', 'PALLET'], 'PostNL blijft BOX en PALLET');
   assert.ok(cfg.packageTypes.every((t) => t.pex), 'elke verpakking heeft een soort voor Parts Express');
 }
+// Parts Express: lengtes apart van colli en pallets; andere vervoerders en losse soorten blijven één zending.
+{
+  const { splitForCarrier } = require('../lib/nshift');
+  const pex = cfg.profiles.find((p) => p.code === 'PEX0');
+  const pna = cfg.profiles.find((p) => p.code === 'PNA3');
+  const pk = (codes) => codes.map((c) => ({ ...cfg.packageTypes.find((t) => t.code === c), weight: 2 }));
+  const shape = (profile, codes) => splitForCarrier(profile, pk(codes)).map((x) => `${x.suffix}:${x.packages.map((p) => p.code).join('+')}`);
+  assert.deepStrictEqual(shape(pex, ['M', 'B4']), [':M', 'L:B4']);
+  assert.deepStrictEqual(shape(pex, ['B2', 'M', 'PAL', 'B6', 'S']), [':M+PAL+S', 'L:B2+B6'], 'volgorde binnen een deel blijft');
+  assert.deepStrictEqual(shape(pex, ['B4', 'B6']), [':B4+B6'], 'alleen lengtes: één zending');
+  assert.deepStrictEqual(shape(pex, ['M', 'PAL']), [':M+PAL'], 'colli en pallet samen: één zending');
+  assert.deepStrictEqual(shape(pna, ['M', 'B4']), [':M+B4'], 'PostNL splitst niet');
+}
 // Regeltekst: de aangepaste omschrijving van de orderregel gaat voor op die van het artikel.
 {
   const { lineText } = require('../lib/exact');

@@ -402,11 +402,8 @@ function groupsFor() {
   return groups;
 }
 const profile = () => S.state.profiles.find((p) => p.code === S.profile);
-// Lengtes samen met colli of pallets bij een vervoerder die dat niet in één zending meeneemt (Parts Express).
-const splitsLengths = () => {
-  const kinds = S.boxes.map((b) => typeOf(b.type).kind);
-  return Boolean((profile() || {}).splitLengths) && kinds.includes('bundel') && kinds.some((k) => k !== 'bundel');
-};
+// Aantal zendingen dat het wordt bij een vervoerder waar elke soort verpakking apart moet (Parts Express).
+const splitCount = () => ((profile() || {}).splitTypes ? new Set(S.boxes.map((b) => typeOf(b.type).splitKey)).size : 1);
 
 function viewMain(message = '') {
   const d = S.delivery;
@@ -544,7 +541,7 @@ function shipHtml(d) {
   return `
     <div class="card pad">
       ${(S.joinable || []).map((j) => `<div class="joinbox"><b>Vandaag is er al een zending voor deze klant.</b><br>${esc(clock(j.at))} · ${j.pickup ? esc(j.service) : `${esc(j.carrier)} ${esc(j.service)}`} · ${j.deliveryNumbers.length === 1 ? 'levering' : 'leveringen'} ${esc(j.deliveryNumbers.join(', '))}${j.tracking ? ` · <span class="mono">${esc(j.tracking)}</span>` : ''}<br><span class="muted">Past deze levering nog in dezelfde doos? Dan krijgt hij hetzelfde trackingnummer en komt er een nieuwe pakbon met alles erop. Er komt geen nieuw label.</span><br><button type="button" class="secondary" data-join="${esc(j.group)}">Bijvoegen bij deze zending</button></div>`).join('')}
-      <div><div class="h2">${(S.joinable || []).length ? 'Of als nieuwe zending' : 'Verzending'}</div>${S.reason ? `<div class="muted" style="font-size:14px;margin-top:4px">${S.manual ? 'Zelf gekozen' : `Voorstel op basis van: ${esc(S.reason)}`}</div>` : ''}${splitsLengths() ? `<div class="muted" style="font-size:14px;margin-top:4px" id="splitNote"><b>${esc(cur.group)}:</b> lengtes en colli gaan als twee zendingen. Je boekt één keer; de labels van allebei komen uit de printer.</div>` : ''}</div>
+      <div><div class="h2">${(S.joinable || []).length ? 'Of als nieuwe zending' : 'Verzending'}</div>${S.reason ? `<div class="muted" style="font-size:14px;margin-top:4px">${S.manual ? 'Zelf gekozen' : `Voorstel op basis van: ${esc(S.reason)}`}</div>` : ''}${splitCount() > 1 ? `<div class="muted" style="font-size:14px;margin-top:4px" id="splitNote"><b>${esc(cur.group)}:</b> elke soort verpakking gaat als eigen zending, dit worden er ${splitCount()}. Je boekt één keer; alle labels komen uit de printer.</div>` : ''}</div>
       <div>
         <div class="sub" style="margin-bottom:8px" id="lblCarrier">Vervoerder</div>
         <div class="seg" role="group" aria-labelledby="lblCarrier">${groups.map((g) => `<button type="button" data-group="${esc(g)}" aria-pressed="${g === cur.group}">${esc(g)}</button>`).join('')}</div>
@@ -752,7 +749,7 @@ function viewDone(r) {
   $('#next').onclick = next; $('#next').focus();
   $('#repak').onclick = () => { printPakbon(d.deliveryNumber); $('#doneMsg').textContent = 'Pakbon opnieuw naar de printer gestuurd.'; };
   if ($('#relabel')) $('#relabel').onclick = async () => {
-    try { await api('/api/reprint', { reference: r.reference }); $('#doneMsg').textContent = r.shipments > 1 ? 'Labels van beide zendingen opnieuw naar de printer gestuurd.' : 'Label opnieuw naar de printer gestuurd.'; }
+    try { await api('/api/reprint', { reference: r.reference }); $('#doneMsg').textContent = r.shipments > 1 ? 'Labels van alle zendingen opnieuw naar de printer gestuurd.' : 'Label opnieuw naar de printer gestuurd.'; }
     catch (err) { $('#doneMsg').textContent = err.message; }
   };
 }

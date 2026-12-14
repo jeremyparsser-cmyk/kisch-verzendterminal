@@ -295,18 +295,23 @@ assert.strictEqual(cfg.handover(''), '');
   assert.deepStrictEqual(types(pna, ['M', 'PAL']), ['BOX', 'PALLET'], 'PostNL blijft BOX en PALLET');
   assert.ok(cfg.packageTypes.every((t) => t.pex), 'elke verpakking heeft een soort voor Parts Express');
 }
-// Parts Express: lengtes apart van colli en pallets; andere vervoerders en losse soorten blijven één zending.
+// Parts Express: elke soort verpakking een eigen zending; andere vervoerders en één soort blijven één zending.
 {
   const { splitForCarrier } = require('../lib/nshift');
   const pex = cfg.profiles.find((p) => p.code === 'PEX0');
   const pna = cfg.profiles.find((p) => p.code === 'PNA3');
   const pk = (codes) => codes.map((c) => ({ ...cfg.packageTypes.find((t) => t.code === c), weight: 2 }));
   const shape = (profile, codes) => splitForCarrier(profile, pk(codes)).map((x) => `${x.suffix}:${x.packages.map((p) => p.code).join('+')}`);
-  assert.deepStrictEqual(shape(pex, ['M', 'B4']), [':M', 'L:B4']);
-  assert.deepStrictEqual(shape(pex, ['B2', 'M', 'PAL', 'B6', 'S']), [':M+PAL+S', 'L:B2+B6'], 'volgorde binnen een deel blijft');
-  assert.deepStrictEqual(shape(pex, ['B4', 'B6']), [':B4+B6'], 'alleen lengtes: één zending');
-  assert.deepStrictEqual(shape(pex, ['M', 'PAL']), [':M+PAL'], 'colli en pallet samen: één zending');
-  assert.deepStrictEqual(shape(pna, ['M', 'B4']), [':M+B4'], 'PostNL splitst niet');
+  assert.deepStrictEqual(shape(pex, ['M', 'B4']), [':M', 'L4:B4']);
+  assert.deepStrictEqual(shape(pex, ['B2', 'M', 'PAL', 'B6', 'S']), [':M+S', 'P:PAL', 'L2:B2', 'L6:B6'], 'dozen samen, de rest per soort');
+  assert.deepStrictEqual(shape(pex, ['PAL', 'XPAL']), [':PAL', 'X:XPAL'], 'pallet en buitenmaatse pallet: twee zendingen (AtmR, 14 december)');
+  assert.deepStrictEqual(shape(pex, ['M', 'PAL']), [':M', 'P:PAL'], 'doos en pallet: twee zendingen');
+  assert.deepStrictEqual(shape(pex, ['B4', 'B6']), [':B4', 'L6:B6'], 'twee lengtematen: twee zendingen');
+  assert.deepStrictEqual(shape(pex, ['PAL', 'PAL', 'PAL']), [':PAL+PAL+PAL'], 'meer van dezelfde soort: één zending');
+  assert.deepStrictEqual(shape(pex, ['S', 'M', 'L']), [':S+M+L'], 'dozen van elke maat zijn dezelfde soort');
+  assert.deepStrictEqual(shape(pna, ['M', 'B4', 'PAL']), [':M+B4+PAL'], 'PostNL splitst niet');
+  const refs = splitForCarrier(pex, pk(['S', 'PAL', 'HPAL', 'XPAL', 'B2', 'B4', 'B6'])).map((x) => x.suffix);
+  assert.strictEqual(new Set(refs).size, 7, 'elke deelzending een eigen referentie');
 }
 // Regeltekst: de aangepaste omschrijving van de orderregel gaat voor op die van het artikel.
 {

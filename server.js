@@ -99,10 +99,11 @@ app.get('/api/state', (req, res) => {
     loginNeeded,
     station: st ? { id: st.id, name: st.name } : null,
     stations: cfg.stations.map((s) => ({ id: s.id, name: s.name })),
-    // splitLengths: deze vervoerder neemt lengtes niet samen met colli mee; de terminal boekt dan twee zendingen.
-    profiles: cfg.profiles.map(({ code, group, label, countries, carrier }) => ({ code, group, label, countries, carrier: Boolean(carrier), splitLengths: carrier === 'PEX' })),
+    // splitTypes: bij deze vervoerder is elke soort verpakking een eigen zending (zie splitForCarrier);
+    // splitKey op de verpakking zegt welke soorten bij elkaar horen.
+    profiles: cfg.profiles.map(({ code, group, label, countries, carrier }) => ({ code, group, label, countries, carrier: Boolean(carrier), splitTypes: carrier === 'PEX' })),
     defaultProfile: cfg.defaultProfile,
-    packageTypes: cfg.packageTypes.map(({ code, label, kind, custom }) => ({ code, label, kind, custom: Boolean(custom), defaultWeight: packageWeights[code] })),
+    packageTypes: cfg.packageTypes.map(({ code, label, kind, custom, pex }) => ({ code, label, kind, custom: Boolean(custom), splitKey: pex || 'COLLI', defaultWeight: packageWeights[code] })),
     carrierRule: cfg.carrierRule,
     exactConnected: exact.isConnected(),
     dryRun: !cfg.mock && !cfg.exact.writeback,
@@ -118,11 +119,14 @@ function contents(packages) {
   for (const p of packages) by.set(p.label, [...(by.get(p.label) || []), p.weight]);
   return [...by].map(([label, w]) => `${w.length}x ${label} (${w.join(' + ')} kg)`).join(', ');
 }
-// TS222121: nShift vindt bij deze vervoerder geen regel voor deze verpakking of combinatie. Het adres
-// aanpassen helpt dan niet; de inpakker moet weten dat het aan de colli ligt.
+// "dozen, pallets en lengtes tot 4 m"
+const andWords = (list) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} en ${list[list.length - 1]}`);
+// TS222121: nShift vindt bij deze vervoerder geen regel voor deze soort verpakking. Het adres aanpassen
+// helpt dan niet; de inpakker moet weten dat het aan de verpakking ligt. (Twee soorten door elkaar
+// kan het niet meer zijn: die boekt de terminal zelf als aparte zendingen, zie splitForCarrier.)
 function bookingHint(message, profile) {
   if (!/TS222121|No rules found/i.test(message || '')) return '';
-  return `Dit ligt niet aan het adres. ${profile.group} heeft bij nShift geen regel voor deze verpakking of deze combinatie van colli. Ga terug, kies een andere verpakking of boek elke pallet als losse zending, en geef door aan Jeremy wat je had gekozen.`;
+  return `Dit ligt niet aan het adres. ${profile.group} heeft bij nShift geen regel voor deze soort verpakking. Ga terug, kies een andere verpakking, en geef door aan Jeremy wat je had gekozen.`;
 }
 
 // Standaardgewicht per verpakking (instellingenscherm).
@@ -502,10 +506,10 @@ async function ship(req, res, numbers) {
   // nShift wil een unieke referentie; bij een nieuwe poging komt er een volgnummer achter.
   const earlier = store.attempts(delivery.deliveryNumber);
   const reference = `GL${delivery.deliveryNumber}${earlier ? `-${earlier + 1}` : ''}`;
-  // Meestal één zending. Parts Express met lengtes én colli of pallets: twee (zie splitForCarrier).
+  // Meestal één zending. Parts Express met meer soorten verpakking: één zending per soort (zie splitForCarrier).
   const parts = splitForCarrier(profile, packages);
   const done = []; // geboekte delen: { reference, part, booked }
-  let partWarning = '';
+  const refused = []; // geweigerde delen nadat er al iets geboekt was: { part, message }
   for (const part of parts) {
     const ref = reference + part.suffix;
     const shipment = buildShipment({ reference: ref, profile, receiver, packages: part.packages, instruction: (b.instruction || '').slice(0, 250) });
@@ -526,17 +530,21 @@ async function ship(req, res, numbers) {
           reference: ref,
         });
       }
-      // Het eerste deel staat al bij de vervoerder. Dat mag niet nog eens geboekt worden: de levering
-      // wordt gewoon afgemeld met wat er wel geboekt is, en de inpakker maakt voor de rest een los label.
-      partWarning = `De ${part.what} zijn NIET geboekt (${err.message}). De ${done[0].part.what} zijn wel geboekt: boek deze levering niet opnieuw, maar maak voor de ${part.what} een los label.`;
+      // Er staat al een deel bij de vervoerder. Dat mag niet nog eens geboekt worden: de levering wordt
+      // gewoon afgemeld met wat er wel geboekt is, en de inpakker maakt voor de rest een los label.
+      // De volgende delen proberen we nog wel: een weigering van de ene soort zegt niets over de andere.
+      refused.push({ part, message: err.message });
       console.error(`Deelzending ${ref} niet geboekt: ${err.message}`);
-      break;
     }
   }
+  const refusedText = andWords(refused.map((x) => x.part.what));
+  const partWarning = refused.length
+    ? `De ${refusedText} zijn NIET geboekt (${refused[0].message}). De ${andWords(done.map((x) => x.part.what))} zijn wel geboekt: boek deze levering niet opnieuw, maar maak voor de ${refusedText} een los label${refused.length > 1 ? ' per soort' : ''}.`
+    : '';
   const split = parts.length > 1;
   const sent = done.flatMap((x) => x.part.packages);
   const sentWeight = Number(sent.reduce((sum, p) => sum + p.weight, 0).toFixed(2));
-  step(done.length > 1 ? `Twee zendingen geboekt bij nShift: ${done.map((x) => x.part.what).join(' en ')} apart (${profile.group})` : 'Zending geboekt bij nShift');
+  step(done.length > 1 ? `${done.length} zendingen geboekt bij nShift: ${andWords(done.map((x) => x.part.what))} apart (${profile.group})` : 'Zending geboekt bij nShift');
   // Het label gaat in een aparte stap naar de printer (NSHIFT_PRINT=1). Zo ziet een printfout er nooit
   // uit als een mislukte boeking: de zending staat dan al bij de vervoerder en mag niet nog eens geboekt.
   let labelWarning = '';
@@ -594,7 +602,7 @@ async function ship(req, res, numbers) {
   details.forEach((d, i) =>
     log({
       ok: true, ...base(d), reference, group: reference, profile: profile.code, tracking, trackingUrl: booked.trackingUrl || '',
-      // Twee zendingen voor één levering: beide referenties bewaren, voor het herdrukken van de labels.
+      // Meer zendingen voor één levering: alle referenties bewaren, voor het herdrukken van de labels.
       references: references.length > 1 ? references : undefined, partWarning: i === 0 && partWarning ? partWarning : undefined,
       packages: i === 0 ? sent.length : 0, weight: i === 0 ? sentWeight : 0, contents: i === 0 ? contents(sent) : undefined, exactWarning: i === 0 ? exactWarning : '',
       mail: i === 0 && mailResult ? { ok: mailResult.ok, to: mailResult.to || '', test: Boolean(mailResult.test), error: mailResult.error || mailResult.skipped || '' } : undefined,
@@ -652,8 +660,8 @@ app.post('/api/join', requireStation, wrap(async (req, res) => {
 }));
 
 app.post('/api/reprint', requireStation, wrap(async (req, res) => {
-  // Hoort de referentie bij een levering die als twee zendingen is geboekt (Parts Express, lengtes
-  // apart), dan gaan de labels van beide zendingen opnieuw naar de printer.
+  // Hoort de referentie bij een levering die als meer zendingen is geboekt (Parts Express, elke soort
+  // verpakking apart), dan gaan de labels van alle zendingen opnieuw naar de printer.
   const reference = String((req.body || {}).reference || '');
   const entry = store.readLog().reverse().find((e) => e.ok && e.reference === reference && Array.isArray(e.references));
   const references = entry ? entry.references : [reference];
@@ -711,7 +719,7 @@ app.post('/api/loose-label', requireStation, wrap(async (req, res) => {
   }
 
   if (splitForCarrier(profile, packages).length > 1) {
-    return res.status(400).json({ error: `${profile.group} neemt lengtes en colli niet in één zending mee. Maak twee losse labels: één voor de lengtes en één voor de rest.`, field: 'packages' });
+    return res.status(400).json({ error: `${profile.group} neemt maar één soort verpakking per zending mee. Maak per soort een los label (${andWords(splitForCarrier(profile, packages).map((x) => x.what))}).`, field: 'packages' });
   }
 
   // Twee keer klikken of een trage verbinding mag geen tweede label kosten.

@@ -915,6 +915,16 @@ if (!cfg.mock) {
   }));
 }
 
+// ---------- tijdelijk: proef met een eigen pickscherm ----------
+// Stuurt een aanroep door naar de API van Exact, alleen voor de demo-administratie (staat vast in
+// lib/exact.js). Weghalen zodra de proef klaar is.
+app.post('/api/_lab', requireStation, wrap(async (req, res) => {
+  const { method = 'GET', path: p = '', body } = req.body || {};
+  if (!['GET', 'POST', 'PUT', 'DELETE'].includes(method)) return res.status(400).json({ error: 'Onbekende methode.' });
+  if (typeof p !== 'string' || !/^[a-z]+\/[A-Za-z]/.test(p) || p.includes('..') || p.includes('//')) return res.status(400).json({ error: 'Ongeldig pad.' });
+  res.json(await exact.lab(method, p, body));
+}));
+
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.listen(cfg.port, () => {

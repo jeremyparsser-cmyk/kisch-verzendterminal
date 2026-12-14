@@ -289,11 +289,11 @@ function viewLogin() {
   };
 }
 
-async function loadOpen() {
+async function loadOpen(force) {
   try {
     // Afhaalorders die nog gepickt moeten worden: los opgehaald, een fout hier mag het overzicht niet raken.
     api('/api/pickup-orders').then((rows) => { S.pickup = Array.isArray(rows) ? rows : []; renderList(); }).catch(() => {});
-    S.open = await api('/api/open'); S.openError = ''; S.openAt = new Date();
+    S.open = await api(force ? '/api/open?vers=1' : '/api/open'); S.openError = ''; S.openAt = new Date();
     // Wat er sinds de vorige keer bij is gekomen krijgt een kleur, zodat de inpakker ziet wat net gepickt is.
     const now = new Set(S.open.map((o) => o.deliveryNumber));
     S.fresh = S.known ? new Set([...now].filter((n) => !S.known.has(n))) : new Set();
@@ -383,7 +383,7 @@ function renderList() {
   }));
   if ($('#selClear')) $('#selClear').onclick = () => { S.sel.clear(); renderList(); };
   if ($('#selGo')) $('#selGo').onclick = () => findBundle([...S.sel]);
-  $('#refresh').onclick = async () => { await loadOpen(); renderList(); };
+  $('#refresh').onclick = async () => { await loadOpen(true); renderList(); };
   if ($('#older')) $('#older').onclick = () => { S.showOlder = true; renderList(); };
 }
 

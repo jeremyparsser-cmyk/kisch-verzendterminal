@@ -295,4 +295,72 @@ assert.strictEqual(cfg.handover(''), '');
   assert.deepStrictEqual(types(pna, ['M', 'PAL']), ['BOX', 'PALLET'], 'PostNL blijft BOX en PALLET');
   assert.ok(cfg.packageTypes.every((t) => t.pex), 'elke verpakking heeft een soort voor Parts Express');
 }
-Promise.resolve(module.exports).then(() => console.log('Alles in orde.'), (err) => { console.error(err); process.exit(1); });
+// Limieten van Exact: wachten bij een volle minuut, duidelijke melding bij een volle dag, en het
+// overzicht dat Exact zo weinig mogelijk bevraagt. Exact zelf is hier nagebootst.
+const exactLimits = (async () => {
+  require('../lib/store').writeJson('exact-token.json', { access_token: 'x', refresh_token: 'y', expires_at: Date.now() + 3600000 });
+  const exact = require('../lib/exact');
+  const realFetch = global.fetch, realNow = Date.now, realWarn = console.warn;
+  let skew = 0; Date.now = () => realNow() + skew;
+  console.warn = () => {};
+  const calls = [];
+  let queue = [];
+  let deliveries = [];
+  const reply = (status, body, headers = {}) => ({ status, ok: status >= 200 && status < 300, headers: { get: (n) => (n in headers ? String(headers[n]) : null) }, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) });
+  const ok = (rows, left = 50) => reply(200, { d: { results: rows } }, { 'X-RateLimit-Minutely-Remaining': left, 'X-RateLimit-Minutely-Reset': Date.now() + 30000, 'X-RateLimit-Remaining': 4000, 'X-RateLimit-Limit': 5000, 'X-RateLimit-Reset': Date.now() + 3600000 });
+  global.fetch = async (url) => {
+    calls.push(decodeURIComponent(String(url)));
+    if (queue.length) return queue.shift();
+    if (/GoodsDeliveryLines/.test(url)) return ok(deliveries.filter((d) => decodeURIComponent(url).includes(d.EntryID)).map((d) => ({ EntryID: d.EntryID, SalesOrderNumber: d.DeliveryNumber + 1000, QuantityDelivered: 2, QuantityOrdered: 2 })), global.left ?? 50);
+    return ok(deliveries, global.left ?? 50);
+  };
+  try {
+    const busy = () => reply(429, 'te veel', { 'X-RateLimit-Minutely-Remaining': 0, 'X-RateLimit-Minutely-Reset': Date.now() + 100 });
+    // Volle minuut: wachten en opnieuw, de aanvraag komt alsnog goed.
+    deliveries = [{ EntryID: 'aaa', DeliveryNumber: 1 }];
+    queue = [busy()];
+    assert.strictEqual((await exact.findDeliveries(1, { deliveryOnly: true })).length, 1, 'na een weigering alsnog gelukt');
+    assert.strictEqual(calls.length, 2, 'één herhaling');
+    assert.strictEqual(exact.usageInfo().refused, 1);
+    assert.strictEqual(exact.usageInfo().dayLeft, 4000);
+    // Blijft Exact weigeren: na twee herhalingen een nette melding.
+    calls.length = 0; queue = [busy(), busy(), busy()];
+    await assert.rejects(() => exact.findDeliveries(1, { deliveryOnly: true }), /even te druk/);
+    assert.strictEqual(calls.length, 3);
+    // Volle dag: niet wachten, direct een melding.
+    calls.length = 0; queue = [reply(429, 'op', { 'X-RateLimit-Remaining': 0, 'X-RateLimit-Limit': 5000, 'X-RateLimit-Reset': Date.now() + 3600000 })];
+    await assert.rejects(() => exact.findDeliveries(1, { deliveryOnly: true }), /voor vandaag is op/);
+    assert.strictEqual(calls.length, 1, 'bij een volle dag geen herhaling');
+    await exact.findDeliveries(1, { deliveryOnly: true }); // de stand weer normaal
+    // Overzicht: eerste keer de lijst en de regels, daarna 25 seconden niets.
+    calls.length = 0;
+    let rows = await exact.openDeliveries();
+    assert.deepStrictEqual([rows.length, rows[0].lineCount, rows[0].salesOrderNumbers[0]], [1, 1, 1001]);
+    assert.strictEqual(calls.length, 2);
+    skew += 20000; await exact.openDeliveries();
+    assert.strictEqual(calls.length, 2, 'binnen 25 seconden uit het geheugen');
+    // De knop Verversen wacht niet op die 25 seconden; de regels van een bekende levering komen niet opnieuw.
+    await exact.openDeliveries({ force: true });
+    assert.strictEqual(calls.length, 3, 'verversen: alleen de lijst');
+    // Een nieuwe levering: alleen daarvan de regels erbij.
+    deliveries = [{ EntryID: 'bbb', DeliveryNumber: 2 }, { EntryID: 'aaa', DeliveryNumber: 1 }];
+    skew += 26000; rows = await exact.openDeliveries();
+    assert.strictEqual(calls.length, 5);
+    assert.ok(calls[4].includes('bbb') && !calls[4].includes('aaa'), 'alleen de regels van de nieuwe levering');
+    assert.deepStrictEqual(rows.map((r) => r.lineCount), [1, 1]);
+    // Minuut bijna vol: het overzicht wacht, de knop Verversen niet.
+    global.left = 5; await exact.findDeliveries(1, { deliveryOnly: true });
+    calls.length = 0; skew += 26000; await exact.openDeliveries();
+    assert.strictEqual(calls.length, 0, 'bijna volle minuut: overzicht uit het geheugen');
+    await exact.openDeliveries({ force: true });
+    assert.strictEqual(calls.length, 1);
+    // Na het terugschrijven van een trackingnummer is de lijst direct vers.
+    global.left = 50; skew += 31000; await exact.findDeliveries(1, { deliveryOnly: true });
+    await exact.writeTracking('aaa', 'T1');
+    calls.length = 0; await exact.openDeliveries();
+    assert.strictEqual(calls.length, 1, 'na een boeking direct een verse lijst');
+  } finally {
+    global.fetch = realFetch; Date.now = realNow; console.warn = realWarn; delete global.left;
+  }
+})();
+Promise.all([module.exports, exactLimits]).then(() => console.log('Alles in orde.'), (err) => { console.error(err); process.exit(1); });

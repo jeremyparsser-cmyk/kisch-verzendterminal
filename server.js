@@ -172,8 +172,14 @@ const wrap = (fn) => (req, res) =>
   });
 
 app.get('/api/open', requireStation, wrap(async (req, res) => {
-  res.json(await exact.openDeliveries());
+  // vers=1: de knop Verversen, die wil niet op de onthouden lijst wachten.
+  res.json(await exact.openDeliveries({ force: req.query.vers === '1' }));
 }));
+
+// Verbruik van de limieten van Exact (aanvragen per minuut en per dag), sinds de laatste herstart.
+app.get('/api/exact-usage', requireStation, (req, res) => {
+  res.json(exact.usageInfo ? exact.usageInfo() : {});
+});
 
 // Afhalen en eigen bezorging die nog gepickt moeten worden (zie exact.pickupOrders).
 app.get('/api/pickup-orders', requireStation, wrap(async (req, res) => {

@@ -792,7 +792,7 @@ app.get('/api/history', requireStation, (req, res) => {
       // Los label: geen levering in Exact, dus ook geen pakbon.
       loose: e.kind === 'los', note: e.note || '',
       reference: e.reference || '', service: label(e.profile), pickup: Boolean(noCarrier(e.tracking)), tracking: e.tracking || '',
-      trackingUrl: /^https:\/\//.test(e.trackingUrl || '') ? e.trackingUrl : '',
+      trackingUrl: /^https:\/\//.test(track.httpsUrl(e.trackingUrl)) ? track.httpsUrl(e.trackingUrl) : '',
       packages: e.packages || null, weight: e.weight || null, customer: e.customer || '', error: e.ok ? '' : e.error || '',
       // Herdrukken kan alleen voor boekingen in de administratie en nShift-omgeving van nu.
       current: e.division !== undefined && String(e.division) === String(scope.division) && e.env === scope.env,

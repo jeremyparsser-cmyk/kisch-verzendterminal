@@ -430,4 +430,19 @@ const exactLimits = (async () => {
   t = 2000; assert.strictEqual(allowed('a'), true, 'na een minuut weer open');
 }
 
+// De volglink van PostNL komt als http:// van nShift; de knop in de klantmail moet er dan toch zijn.
+{
+  const mail = require('../lib/mail');
+  const { httpsUrl } = require('../lib/track');
+  assert.strictEqual(httpsUrl('http://postnl.nl/tracktrace/?B=3S1&P=1234%20AB'), 'https://postnl.nl/tracktrace/?B=3S1&P=1234%20AB');
+  assert.strictEqual(httpsUrl('https://tnt.partsexpress.nl/#/orderdetail/EXP1/1234AB'), 'https://tnt.partsexpress.nl/#/orderdetail/EXP1/1234AB');
+  assert.strictEqual(httpsUrl(undefined), '');
+  const ex = mail.example({});
+  const render = (trackingUrl) => mail.render(mail.load(), { ...ex, trackingUrl, sender: {}, replyTo: 'x@y.nl' });
+  const postnl = render('http://postnl.nl/tracktrace/?L=NL&B=3SAGMC1&P=1234%20AB&D=NL&T=C');
+  assert.ok(/<a href="https:\/\/postnl\.nl\/tracktrace[^"]*"[^>]*>Volg je zending/.test(postnl.html), 'knop bij een http-link van PostNL');
+  assert.ok(postnl.text.includes('Volg je zending: https://postnl.nl/tracktrace/'));
+  assert.ok(!/Volg je zending/.test(render('javascript:alert(1)').html), 'geen knop bij een link die geen webadres is');
+}
+
 Promise.all([module.exports, exactLimits]).then(() => console.log('Alles in orde.'), (err) => { console.error(err); process.exit(1); });
